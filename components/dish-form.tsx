@@ -9,17 +9,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ChipSelect } from "@/components/chip-select";
-import { TagInput } from "@/components/tag-input";
+import { IngredientInput } from "@/components/ingredient-input";
+import { RoleEditor } from "@/components/role-editor";
 import { NutritionFacts } from "@/components/nutrition-facts";
-import {
-  CATEGORIES,
-  CATEGORY_LABELS,
-  RATINGS,
-  RATING_LABELS,
-  type Category,
-  type Nutrition,
-  type Rating,
-} from "@/lib/dishes/meta";
+import { RATINGS, RATING_LABELS, type DishRoles, type Nutrition, type Rating } from "@/lib/dishes/meta";
 import type { DishInput } from "@/lib/dishes/schema";
 import { createDish, enrichDishInput, updateDish } from "@/app/(app)/dishes/actions";
 import { uploadDishPhoto } from "@/lib/dishes/upload-photo";
@@ -33,9 +26,14 @@ type Props = {
 
 const EMPTY: DishInput = {
   name: "",
-  category: "other",
+  protein: 0,
+  veg: 0,
+  is_staple: false,
+  is_soup: false,
+  is_quick: false,
   methods: [],
   ingredients: [],
+  optional_ingredients: [],
   rating: "unrated",
   nutrition: null,
 };
@@ -65,7 +63,11 @@ export function DishForm({ householdId, methodOptions, initial, dishId }: Props)
   }
 
   function runEnrich() {
-    const input = recipeText.trim() || form.name.trim();
+    // 編輯時附上目前的食材，讓 AI 判斷哪些是必備、哪些是可加
+    const current = [...form.ingredients, ...form.optional_ingredients];
+    const input = isEdit
+      ? `${form.name.trim()}${current.length ? `\n目前食材：${current.join("、")}` : ""}`
+      : recipeText.trim() || form.name.trim();
     setEnrichError(null);
     startEnrich(async () => {
       const result = await enrichDishInput(input);
@@ -75,13 +77,27 @@ export function DishForm({ householdId, methodOptions, initial, dishId }: Props)
         return;
       }
       const e = result.enrichment;
+      const roles: DishRoles = {
+        protein: e.protein,
+        veg: e.veg,
+        is_staple: e.is_staple,
+        is_soup: e.is_soup,
+        is_quick: e.is_quick,
+      };
+      if (isEdit) {
+        // 重新判斷只更新角色與食材分配，不動名稱、做法、營養
+        setForm((f) => ({ ...f, ...roles, ingredients: e.ingredients, optional_ingredients: e.optional_ingredients }));
+        toast.success("已重新判斷，確認後記得儲存");
+        return;
+      }
       setOptions((o) => [...new Set([...o, ...e.methods])]);
       setForm((f) => ({
         ...f,
+        ...roles,
         name: e.name || f.name,
-        category: e.category,
         methods: e.methods,
         ingredients: e.ingredients,
+        optional_ingredients: e.optional_ingredients,
         nutrition: e.nutrition,
       }));
       toast.success("已補齊，請確認後儲存");
@@ -132,18 +148,16 @@ export function DishForm({ householdId, methodOptions, initial, dishId }: Props)
             maxLength={60}
             className="h-10"
           />
-          {!isEdit && (
-            <Button
-              type="button"
-              variant="secondary"
-              className="h-10 shrink-0"
-              onClick={runEnrich}
-              disabled={!canEnrich || enriching}
-            >
-              <Sparkles />
-              {enriching ? "補齊中…" : "AI 補齊"}
-            </Button>
-          )}
+          <Button
+            type="button"
+            variant="secondary"
+            className="h-10 shrink-0"
+            onClick={runEnrich}
+            disabled={!canEnrich || enriching}
+          >
+            <Sparkles />
+            {enriching ? "判斷中…" : isEdit ? "AI 重新判斷" : "AI 補齊"}
+          </Button>
         </div>
         {!isEdit && (
           <div className="space-y-2">
@@ -180,13 +194,8 @@ export function DishForm({ householdId, methodOptions, initial, dishId }: Props)
       </div>
 
       <div className="space-y-2">
-        <Label>分類</Label>
-        <ChipSelect
-          label="分類"
-          options={CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c] }))}
-          value={[form.category]}
-          onChange={([v]) => set("category", v as Category)}
-        />
+        <Label>角色（點一下切換）</Label>
+        <RoleEditor value={form} onChange={(roles) => setForm((f) => ({ ...f, ...roles }))} />
       </div>
 
       <div className="space-y-2">
@@ -221,11 +230,13 @@ export function DishForm({ householdId, methodOptions, initial, dishId }: Props)
 
       <div className="space-y-2">
         <Label htmlFor="ingredients">食材</Label>
-        <TagInput
+        <IngredientInput
           id="ingredients"
-          value={form.ingredients}
-          onChange={(v) => set("ingredients", v)}
-          placeholder="輸入後按 Enter，例如：雞腿"
+          required={form.ingredients}
+          optional={form.optional_ingredients}
+          onChange={({ required, optional }) =>
+            setForm((f) => ({ ...f, ingredients: required, optional_ingredients: optional }))
+          }
         />
       </div>
 

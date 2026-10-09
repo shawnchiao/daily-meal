@@ -10,7 +10,7 @@ import { ImagePoller } from "@/components/image-poller";
 import { NutritionFacts } from "@/components/nutrition-facts";
 import { getSession } from "@/lib/auth/session";
 import { getDish, getDishHistory } from "@/lib/dishes/queries";
-import { CATEGORY_LABELS, RATING_LABELS, isCategory, type Nutrition, type Rating } from "@/lib/dishes/meta";
+import { PORTION_LABELS, RATING_LABELS, isStapleBase, type Nutrition, type Portion, type Rating } from "@/lib/dishes/meta";
 import { formatDate, lastEatenLabel, today } from "@/lib/dates";
 import { DishActions } from "./dish-actions";
 import { RatingPicker } from "./rating-picker";
@@ -43,7 +43,7 @@ async function DishContent({ params }: { params: Promise<{ id: string }> }) {
     <article className="space-y-5">
       <DishImage
         name={dish.name}
-        category={dish.category}
+        roles={dish}
         imageUrl={dish.imageUrl}
         imageState={dish.imageState}
         className="rounded-xl"
@@ -62,10 +62,49 @@ async function DishContent({ params }: { params: Promise<{ id: string }> }) {
           </Link>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <Badge variant="secondary">{isCategory(dish.category) ? CATEGORY_LABELS[dish.category] : "其他"}</Badge>
           <span>{lastEatenLabel(dish.lastEaten, todayDate)}</span>
         </div>
       </div>
+
+      <section className="space-y-2" aria-label="角色">
+        <h2 className="text-sm font-medium text-muted-foreground">角色</h2>
+        <ul className="flex flex-wrap gap-1.5">
+          {dish.protein > 0 && (
+            <li>
+              <Badge variant="secondary">蛋白質 {PORTION_LABELS[dish.protein as Portion]}</Badge>
+            </li>
+          )}
+          {dish.veg > 0 && (
+            <li>
+              <Badge variant="secondary">蔬菜 {PORTION_LABELS[dish.veg as Portion]}</Badge>
+            </li>
+          )}
+          {isStapleBase(dish) ? (
+            <li>
+              <Badge variant="secondary">主食基底</Badge>
+            </li>
+          ) : (
+            dish.is_staple && (
+              <li>
+                <Badge variant="secondary">可當主食</Badge>
+              </li>
+            )
+          )}
+          {dish.is_soup && (
+            <li>
+              <Badge variant="secondary">湯</Badge>
+            </li>
+          )}
+          {dish.is_quick && (
+            <li>
+              <Badge variant="secondary">快速補一道</Badge>
+            </li>
+          )}
+          {dish.protein === 0 && dish.veg === 0 && !dish.is_staple && !dish.is_soup && !dish.is_quick && (
+            <li className="text-sm text-muted-foreground">還沒設定，可以到編輯頁按「AI 重新判斷」</li>
+          )}
+        </ul>
+      </section>
 
       <section className="space-y-2" aria-label="評分">
         <h2 className="text-sm font-medium text-muted-foreground">評分</h2>
@@ -86,9 +125,16 @@ async function DishContent({ params }: { params: Promise<{ id: string }> }) {
       )}
 
       {dish.ingredients.length > 0 && (
-        <section className="space-y-2">
-          <h2 className="text-sm font-medium text-muted-foreground">食材</h2>
+        <section className="space-y-1" aria-label="必備食材">
+          <h2 className="text-sm font-medium text-muted-foreground">必備食材</h2>
           <p>{dish.ingredients.join("、")}</p>
+        </section>
+      )}
+
+      {dish.optional_ingredients.length > 0 && (
+        <section className="space-y-1" aria-label="可加食材">
+          <h2 className="text-sm font-medium text-muted-foreground">可加食材</h2>
+          <p className="text-muted-foreground">{dish.optional_ingredients.join("、")}</p>
         </section>
       )}
 

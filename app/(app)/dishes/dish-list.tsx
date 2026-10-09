@@ -6,17 +6,10 @@ import { Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { DishImage } from "@/components/dish-image";
 import { ChipSelect } from "@/components/chip-select";
-import {
-  CATEGORIES,
-  CATEGORY_LABELS,
-  RATINGS,
-  RATING_EMOJI,
-  RATING_LABELS,
-  type Rating,
-} from "@/lib/dishes/meta";
+import { RATINGS, RATING_EMOJI, RATING_LABELS, type Rating } from "@/lib/dishes/meta";
 import type { Dish } from "@/lib/dishes/queries";
 import { lastEatenLabel } from "@/lib/dates";
-import { filterDishes } from "@/lib/dishes/filter";
+import { ROLE_FILTERS, filterDishes } from "@/lib/dishes/filter";
 
 type Props = { dishes: Dish[]; methods: string[]; today: string };
 
@@ -25,13 +18,13 @@ const selectClass =
 
 export function DishList({ dishes, methods, today }: Props) {
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("all");
+  const [role, setRole] = useState("all");
   const [method, setMethod] = useState("");
   const [rating, setRating] = useState("");
 
   const filtered = useMemo(
-    () => filterDishes(dishes, { query, category, method, rating }),
-    [dishes, query, category, method, rating],
+    () => filterDishes(dishes, { query, role, method, rating }),
+    [dishes, query, role, method, rating],
   );
 
   if (dishes.length === 0) {
@@ -69,13 +62,10 @@ export function DishList({ dishes, methods, today }: Props) {
       <div className="-mx-4 overflow-x-auto px-4 pb-1">
         <div className="w-max">
           <ChipSelect
-            label="分類篩選"
-            options={[
-              { value: "all", label: "全部" },
-              ...CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c] })),
-            ]}
-            value={[category]}
-            onChange={([v]) => setCategory(v)}
+            label="角色篩選"
+            options={ROLE_FILTERS.map((r) => ({ value: r.value, label: r.label }))}
+            value={[role]}
+            onChange={([v]) => setRole(v)}
           />
         </div>
       </div>
@@ -107,7 +97,7 @@ export function DishList({ dishes, methods, today }: Props) {
         {filtered.map((d) => (
           <li key={d.id}>
             <Link href={`/dishes/${d.id}`} className="block overflow-hidden rounded-xl border bg-card">
-              <DishImage name={d.name} category={d.category} imageUrl={d.imageUrl} imageState={d.imageState} />
+              <DishImage name={d.name} roles={d} imageUrl={d.imageUrl} imageState={d.imageState} />
               <div className="space-y-0.5 p-2.5">
                 <div className="flex items-start justify-between gap-1">
                   <h2 className="line-clamp-1 font-medium">{d.name}</h2>

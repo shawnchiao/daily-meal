@@ -67,17 +67,34 @@ export async function expectNoHorizontalScroll(page: Page) {
 
 type SeedDish = {
   name: string;
-  category?: string;
+  /** 簡寫：依舊分類轉成角色（main -> 蛋白質一份、veg -> 蔬菜一份、soup -> 湯、staple -> 可當主食） */
+  category?: "main" | "veg" | "soup" | "staple" | "other";
+  protein?: number;
+  veg?: number;
+  is_staple?: boolean;
+  is_soup?: boolean;
+  is_quick?: boolean;
   methods?: string[];
   ingredients?: string[];
+  optional_ingredients?: string[];
   rating?: string;
   nutrition?: { kcal: number; protein: number; carbs: number; fat: number } | null;
 };
 
+function toRow({ category, ...d }: SeedDish) {
+  const fromCategory = {
+    ...(category === "main" && { protein: 1 }),
+    ...(category === "veg" && { veg: 1 }),
+    ...(category === "soup" && { is_soup: true }),
+    ...(category === "staple" && { is_staple: true }),
+  };
+  return { ...fromCategory, ...d };
+}
+
 export async function seedDishes(householdId: string, dishes: SeedDish[]) {
   const { data, error } = await admin
     .from("dishes")
-    .insert(dishes.map((d) => ({ household_id: householdId, ...d })), { defaultToNull: false })
+    .insert(dishes.map((d) => ({ household_id: householdId, ...toRow(d) })), { defaultToNull: false })
     .select("id, name");
   if (error) throw error;
   return data as { id: string; name: string }[];

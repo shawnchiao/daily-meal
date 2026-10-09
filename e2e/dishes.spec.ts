@@ -2,14 +2,14 @@ import { expect, test } from "@playwright/test";
 import sharp from "sharp";
 import { admin, daysAgo, newHousehold, seedDishes, seedMeal, signUp } from "./helpers";
 
-test("只填名稱即可儲存，預設為其他與未評分", async ({ page }) => {
+test("只填名稱即可儲存，角色為預設值、評分為未評分", async ({ page }) => {
   await newHousehold(page);
   await page.goto("/new");
   await page.getByLabel("菜名").fill("神秘料理");
   await page.getByRole("button", { name: "儲存" }).click();
   await expect(page).toHaveURL(/\/dishes\/[0-9a-f-]+$/);
   await expect(page.getByRole("heading", { name: "神秘料理" })).toBeVisible();
-  await expect(page.getByRole("article").getByText("其他", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "角色" })).toContainText("還沒設定");
   await expect(
     page.getByRole("group", { name: "評分" }).getByRole("button", { name: "未評分" }),
   ).toHaveAttribute("aria-pressed", "true");
@@ -54,13 +54,13 @@ test("搜尋與組合篩選，卡片顯示上次吃的時間", async ({ page }) 
   await expect(list.getByRole("listitem")).toHaveCount(2);
   await page.getByLabel("搜尋菜名或食材").fill("");
 
-  await page.getByRole("group", { name: "分類篩選" }).getByRole("button", { name: "主菜" }).click();
+  await page.getByRole("group", { name: "角色篩選" }).getByRole("button", { name: "蛋白質" }).click();
   await page.getByLabel("烹飪方式篩選").selectOption("電鍋");
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await expect(list.getByText("電鍋滷肉")).toBeVisible();
   await expect(list.getByText("23 天前吃過")).toBeVisible();
 
-  await page.getByRole("group", { name: "分類篩選" }).getByRole("button", { name: "全部" }).click();
+  await page.getByRole("group", { name: "角色篩選" }).getByRole("button", { name: "全部" }).click();
   await page.getByLabel("烹飪方式篩選").selectOption("");
   await expect(list.getByText("還沒吃過")).toHaveCount(3);
 });
@@ -158,16 +158,16 @@ test.describe("AI 補齊（mock）", () => {
     await page.getByLabel("菜名").fill("蛤蜊湯");
     await page.getByRole("button", { name: "AI 補齊" }).click();
     await expect(page.getByText("已補齊，請確認後儲存")).toBeVisible();
-    await expect(page.getByRole("group", { name: "分類" }).getByRole("button", { name: "湯" })).toHaveAttribute(
+    await expect(page.getByRole("group", { name: "角色" }).getByRole("button", { name: "湯" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
     await expect(page.getByText("AI 估計，僅供參考")).toBeVisible();
-    await page.getByRole("button", { name: "移除 蒜頭" }).click();
+    await page.getByRole("button", { name: "移除 蔥" }).click();
     await page.getByRole("button", { name: "儲存" }).click();
     await expect(page.getByRole("heading", { name: "蛤蜊湯" })).toBeVisible();
-    await expect(page.getByRole("article").getByText("蛤蜊", { exact: true })).toBeVisible();
-    await expect(page.getByRole("article").getByText("蒜頭")).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "必備食材" })).toContainText("蛤蜊");
+    await expect(page.getByRole("region", { name: "可加食材" })).toHaveCount(0);
   });
 
   test("補齊失敗時保留輸入並可手動儲存", async ({ page }) => {

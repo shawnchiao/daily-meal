@@ -1,20 +1,52 @@
-type Filterable = {
+import type { DishRoles } from "./meta";
+
+type Filterable = DishRoles & {
   name: string;
-  category: string;
   methods: string[];
   ingredients: string[];
+  optional_ingredients: string[];
   rating: string;
 };
 
-export type DishFilter = { query?: string; category?: string; method?: string; rating?: string };
+export const ROLE_FILTERS = [
+  { value: "all", label: "全部" },
+  { value: "protein", label: "蛋白質" },
+  { value: "veg", label: "蔬菜" },
+  { value: "staple", label: "主食" },
+  { value: "soup", label: "湯" },
+  { value: "quick", label: "快速補一道" },
+] as const;
 
-/** 依名稱／食材關鍵字、分類、烹飪方式、評分篩選；條件同時成立 */
+export type RoleFilter = (typeof ROLE_FILTERS)[number]["value"];
+
+function matchesRole(d: DishRoles, role: string | undefined) {
+  switch (role) {
+    case "protein":
+      return d.protein > 0;
+    case "veg":
+      return d.veg > 0;
+    case "staple":
+      return d.is_staple;
+    case "soup":
+      return d.is_soup;
+    case "quick":
+      return d.is_quick;
+    default:
+      return true;
+  }
+}
+
+export type DishFilter = { query?: string; role?: string; method?: string; rating?: string };
+
+/** 依名稱／食材（必備或可加）關鍵字、角色、烹飪方式、評分篩選；條件同時成立 */
 export function filterDishes<T extends Filterable>(dishes: T[], filter: DishFilter): T[] {
   const q = filter.query?.trim().toLowerCase() ?? "";
   return dishes.filter(
     (d) =>
-      (!q || d.name.toLowerCase().includes(q) || d.ingredients.some((i) => i.toLowerCase().includes(q))) &&
-      (!filter.category || filter.category === "all" || d.category === filter.category) &&
+      (!q ||
+        d.name.toLowerCase().includes(q) ||
+        [...d.ingredients, ...d.optional_ingredients].some((i) => i.toLowerCase().includes(q))) &&
+      matchesRole(d, filter.role) &&
       (!filter.method || d.methods.includes(filter.method)) &&
       (!filter.rating || d.rating === filter.rating),
   );

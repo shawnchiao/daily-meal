@@ -13,20 +13,29 @@ test("大量匯入三道菜，已存在的同名菜預設不勾選", async ({ pa
   await expect(items).toHaveCount(4);
   await expect(items.nth(0).getByText("已存在")).toBeVisible();
   await expect(page.getByRole("checkbox", { name: "匯入 三杯雞" })).not.toBeChecked();
-  await expect(page.getByLabel("蛤蜊湯 的分類")).toHaveValue("soup");
+  await expect(
+    page.getByRole("group", { name: "蛤蜊湯 的角色" }).getByRole("button", { name: "湯" }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  // 在清單中把蛤蜊湯的蛋白質點成半份
+  const clam = page.getByRole("group", { name: "蛤蜊湯 的角色" });
+  await clam.getByRole("button", { name: /^蛋白質 / }).click();
+  await expect(clam.getByRole("button", { name: /^蛋白質 / })).toHaveAccessibleName(/蛋白質 (半份|一份)/);
+  const clamProtein = (await clam.getByRole("button", { name: /^蛋白質 / }).getAttribute("aria-label"))!.includes("半份") ? 0.5 : 1;
 
   // 剔除一筆
   await page.getByRole("checkbox", { name: "匯入 炒高麗菜" }).click();
   await page.getByRole("button", { name: "儲存 2 道菜" }).click();
   await expect(page).toHaveURL(/\/dishes$/);
 
-  const { data } = await admin.from("dishes").select("name, image_status").eq("household_id", householdId);
+  const { data } = await admin.from("dishes").select("name, image_status, protein").eq("household_id", householdId);
+  expect(data?.find((d) => d.name === "蛤蜊湯")?.protein).toBe(clamProtein);
   expect(data?.map((d) => d.name).sort()).toEqual(["三杯雞", "蛤蜊湯", "麻婆豆腐"].sort());
 
   // 背景生成圖片後，列表顯示圖片
   const list = page.getByRole("list", { name: "菜單列表" });
   await expect(list.getByRole("img", { name: "麻婆豆腐" })).toBeVisible({ timeout: 20_000 });
-  await expect(list.getByRole("img", { name: "蛤蜊湯" })).toBeVisible();
+  await expect(list.getByRole("img", { name: "蛤蜊湯" })).toBeVisible({ timeout: 20_000 });
 });
 
 test("超過 50 道只處理前 50 道並提示", async ({ page }) => {

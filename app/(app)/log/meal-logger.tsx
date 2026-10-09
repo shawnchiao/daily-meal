@@ -7,13 +7,13 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { CATEGORIES, CATEGORY_LABELS, isCategory } from "@/lib/dishes/meta";
+import { GROUPS, GROUP_LABELS, type Group } from "@/lib/dishes/meta";
 import type { Meal } from "@/lib/meals/queries";
 import { formatDate } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { logEatOut, saveMeal } from "@/lib/meals/actions";
 
-type DishOption = { id: string; name: string; category: string };
+type DishOption = { id: string; name: string; group: Group };
 
 type Props = { date: string; today: string; dishes: DishOption[]; meal: Meal | null };
 
@@ -29,9 +29,9 @@ export function MealLogger({ date, today, dishes, meal }: Props) {
   const groups = useMemo(() => {
     const q = query.trim();
     const visible = dishes.filter((d) => !q || d.name.includes(q) || selected.includes(d.id));
-    return CATEGORIES.map((c) => ({
-      category: c,
-      dishes: visible.filter((d) => (isCategory(d.category) ? d.category : "other") === c),
+    return GROUPS.map((g) => ({
+      group: g,
+      dishes: visible.filter((d) => d.group === g),
     })).filter((g) => g.dishes.length);
   }, [dishes, query, selected]);
 
@@ -117,9 +117,9 @@ export function MealLogger({ date, today, dishes, meal }: Props) {
               onChange={(e) => setQuery(e.target.value)}
             />
             {groups.map((g) => (
-              <div key={g.category} className="space-y-2">
-                <h3 className="text-xs font-medium text-muted-foreground">{CATEGORY_LABELS[g.category]}</h3>
-                <div role="group" aria-label={CATEGORY_LABELS[g.category]} className="flex flex-wrap gap-2">
+              <div key={g.group} className="space-y-2">
+                <h3 className="text-xs font-medium text-muted-foreground">{GROUP_LABELS[g.group]}</h3>
+                <div role="group" aria-label={GROUP_LABELS[g.group]} className="flex flex-wrap gap-2">
                   {g.dishes.map((d) => {
                     const on = selected.includes(d.id);
                     return (

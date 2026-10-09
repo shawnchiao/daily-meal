@@ -5,39 +5,58 @@ describe("parseEnrichment", () => {
   it("正常結果", () => {
     const r = parseEnrichment(
       JSON.stringify({
-        name: "番茄炒蛋",
-        category: "main",
-        methods: ["炒鍋"],
-        ingredients: ["番茄", "雞蛋", "蔥", "番茄"],
-        nutrition: { kcal: 250.4, protein: 14, carbs: 10, fat: 17 },
+        name: "涼拌沙拉",
+        protein: 0,
+        veg: 1,
+        is_staple: false,
+        is_soup: false,
+        is_quick: true,
+        methods: ["免開火"],
+        ingredients: ["生菜", "沙拉醬"],
+        optional_ingredients: ["小黃瓜", "番茄", "玉米粒"],
+        nutrition: { kcal: 150.4, protein: 3, carbs: 10, fat: 11 },
       }),
-      "番茄炒蛋",
+      "涼拌沙拉",
     );
     expect(r).toEqual({
-      name: "番茄炒蛋",
-      category: "main",
-      methods: ["炒鍋"],
-      ingredients: ["番茄", "雞蛋", "蔥"],
-      nutrition: { kcal: 250, protein: 14, carbs: 10, fat: 17 },
+      name: "涼拌沙拉",
+      protein: 0,
+      veg: 1,
+      is_staple: false,
+      is_soup: false,
+      is_quick: true,
+      methods: ["免開火"],
+      ingredients: ["生菜", "沙拉醬"],
+      optional_ingredients: ["小黃瓜", "番茄", "玉米粒"],
+      nutrition: { kcal: 150, protein: 3, carbs: 10, fat: 11 },
     });
   });
 
-  it("無效分類降級為 other", () => {
-    const r = parseEnrichment(JSON.stringify({ name: "x", category: "dessert" }), "x");
-    expect(r.category).toBe("other");
+  it("份量 snap：0.3 -> 半份、2 -> 一份、負數 -> 無", () => {
+    expect(parseEnrichment(JSON.stringify({ protein: 0.3, veg: 2 }), "x")).toMatchObject({ protein: 0.5, veg: 1 });
+    expect(parseEnrichment(JSON.stringify({ protein: -1, veg: "abc" }), "x")).toMatchObject({ protein: 0, veg: 0 });
+  });
+
+  it("同一項食材同時在必備與可加時只留在必備", () => {
+    const r = parseEnrichment(JSON.stringify({ ingredients: ["番茄", "雞蛋"], optional_ingredients: ["番茄", "蔥"] }), "x");
+    expect(r.ingredients).toEqual(["番茄", "雞蛋"]);
+    expect(r.optional_ingredients).toEqual(["蔥"]);
+  });
+
+  it("忽略舊的 category 與其他未知欄位", () => {
+    const r = parseEnrichment(JSON.stringify({ name: "蛤蜊湯", category: "soup", foo: 1, is_soup: true }), "x");
+    expect(r).not.toHaveProperty("category");
+    expect(r).not.toHaveProperty("foo");
+    expect(r.is_soup).toBe(true);
   });
 
   it("缺欄位與錯誤型別時丟棄無效欄位", () => {
-    const r = parseEnrichment(
-      JSON.stringify({ category: "soup", methods: "電鍋", ingredients: [1, "蛤蜊"], nutrition: { kcal: -5 } }),
-      "蛤蜊湯",
-    );
-    expect(r).toEqual({ name: "蛤蜊湯", category: "soup", methods: [], ingredients: ["蛤蜊"], nutrition: null });
+    const r = parseEnrichment(JSON.stringify({ methods: "電鍋", ingredients: [1, "蛤蜊"], nutrition: { kcal: -5 }, is_quick: "yes" }), "蛤蜊湯");
+    expect(r).toMatchObject({ name: "蛤蜊湯", methods: [], ingredients: ["蛤蜊"], nutrition: null, is_quick: false });
   });
 
   it("接受被 code fence 包住的 JSON", () => {
-    const r = parseEnrichment('```json\n{"name":"滷肉","category":"main"}\n```', "滷肉");
-    expect(r.name).toBe("滷肉");
+    expect(parseEnrichment('```json\n{"name":"滷肉"}\n```', "滷肉").name).toBe("滷肉");
   });
 
   it("無法解析的內容丟出錯誤", () => {

@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { getSession } from "@/lib/auth/session";
 import { DEFAULT_METHODS, isRating, type Rating } from "@/lib/dishes/meta";
-import { dishInputSchema, uniqueTags, type DishInput } from "@/lib/dishes/schema";
+import { parseDishInput, type DishInput } from "@/lib/dishes/schema";
 import { listMethods } from "@/lib/dishes/queries";
 import { enrichDish } from "@/lib/ai/enrich";
 import type { Enrichment } from "@/lib/ai/enrich-parse";
@@ -21,11 +21,7 @@ async function saveCustomMethods(householdId: string, methods: string[]) {
 }
 
 function parseInput(input: DishInput): { ok: true; data: DishInput } | { ok: false; error: string } {
-  const parsed = dishInputSchema.safeParse({
-    ...input,
-    methods: uniqueTags(input.methods ?? []),
-    ingredients: uniqueTags(input.ingredients ?? []),
-  });
+  const parsed = parseDishInput(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "資料格式不正確" };
   return { ok: true, data: parsed.data };
 }

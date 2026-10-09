@@ -7,7 +7,7 @@ import { enrichDish } from "@/lib/ai/enrich";
 import { scheduleDishImages } from "@/lib/ai/dish-image";
 import { listMethods } from "@/lib/dishes/queries";
 import { DEFAULT_METHODS } from "@/lib/dishes/meta";
-import { dishInputSchema, uniqueTags, type DishInput } from "@/lib/dishes/schema";
+import { parseDishInput, type DishInput } from "@/lib/dishes/schema";
 import { splitDishNames } from "@/lib/import/split";
 
 const ENRICH_CONCURRENCY = 8;
@@ -35,9 +35,14 @@ export async function prepareImport(
       console.error(`[import] enrich "${name}" failed:`, error);
       return {
         name,
-        category: "other",
+        protein: 0,
+        veg: 0,
+        is_staple: false,
+        is_soup: false,
+        is_quick: false,
         methods: [],
         ingredients: [],
+        optional_ingredients: [],
         nutrition: null,
         rating: "unrated",
         exists: existingNames.has(name),
@@ -51,13 +56,7 @@ export async function prepareImport(
 export async function saveImport(
   items: DishInput[],
 ): Promise<{ ok: true; count: number } | { ok: false; error: string }> {
-  const parsed = items.map((item) =>
-    dishInputSchema.safeParse({
-      ...item,
-      methods: uniqueTags(item.methods ?? []),
-      ingredients: uniqueTags(item.ingredients ?? []),
-    }),
-  );
+  const parsed = items.map((item) => parseDishInput(item));
   if (parsed.length === 0) return { ok: false, error: "沒有要儲存的菜" };
   const invalid = parsed.findIndex((p) => !p.success);
   if (invalid >= 0) return { ok: false, error: `第 ${invalid + 1} 道的資料不正確` };

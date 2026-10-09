@@ -7,7 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { DishForm } from "@/components/dish-form";
 import { getSession } from "@/lib/auth/session";
 import { getDish, listMethods } from "@/lib/dishes/queries";
-import type { Category, Nutrition, Rating } from "@/lib/dishes/meta";
+import type { Nutrition, Rating } from "@/lib/dishes/meta";
 
 export const metadata: Metadata = { title: "編輯菜" };
 
@@ -39,9 +39,14 @@ async function EditContent({ params }: { params: Promise<{ id: string }> }) {
         dishId={dish.id}
         initial={{
           name: dish.name,
-          category: dish.category as Category,
+          protein: dish.protein,
+          veg: dish.veg,
+          is_staple: dish.is_staple,
+          is_soup: dish.is_soup,
+          is_quick: dish.is_quick,
           methods: dish.methods,
           ingredients: dish.ingredients,
+          optional_ingredients: dish.optional_ingredients,
           rating: dish.rating as Rating,
           nutrition: dish.nutrition as Nutrition | null,
         }}

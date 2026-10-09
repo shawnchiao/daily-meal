@@ -9,13 +9,10 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
-import { CATEGORIES, CATEGORY_LABELS, type Category } from "@/lib/dishes/meta";
+import { RoleEditor } from "@/components/role-editor";
 import { prepareImport, saveImport, type ImportItem } from "./actions";
 
 type Row = ImportItem & { key: number; selected: boolean };
-
-const selectClass =
-  "h-8 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
 
 function splitList(text: string) {
   return text
@@ -51,13 +48,18 @@ export function ImportFlow() {
   function save() {
     startSave(async () => {
       const result = await saveImport(
-        selected.map(({ name, category, methods, ingredients, nutrition, rating }) => ({
-          name,
-          category,
-          methods,
-          ingredients,
-          nutrition,
-          rating,
+        selected.map((r) => ({
+          name: r.name,
+          protein: r.protein,
+          veg: r.veg,
+          is_staple: r.is_staple,
+          is_soup: r.is_soup,
+          is_quick: r.is_quick,
+          methods: r.methods,
+          ingredients: r.ingredients,
+          optional_ingredients: r.optional_ingredients,
+          nutrition: r.nutrition,
+          rating: r.rating,
         })),
       );
       if (!result.ok) return void toast.error(result.error);
@@ -108,19 +110,8 @@ export function ImportFlow() {
                 onChange={(e) => update(r.key, { name: e.target.value })}
                 className="h-8 flex-1"
               />
-              <select
-                aria-label={`${r.name} 的分類`}
-                className={selectClass}
-                value={r.category}
-                onChange={(e) => update(r.key, { category: e.target.value as Category })}
-              >
-                {CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {CATEGORY_LABELS[c]}
-                  </option>
-                ))}
-              </select>
             </div>
+            <RoleEditor compact label={`${r.name} 的角色`} value={r} onChange={(roles) => update(r.key, roles)} />
             {(r.exists || r.enrichFailed) && (
               <div className="flex gap-1.5">
                 {r.exists && <Badge variant="outline">已存在</Badge>}
@@ -135,11 +126,18 @@ export function ImportFlow() {
                 onBlur={(e) => update(r.key, { methods: splitList(e.target.value) })}
                 className="h-8"
               />
-              <span className="text-muted-foreground">食材</span>
+              <span className="text-muted-foreground">必備</span>
               <Input
-                aria-label={`${r.name} 的食材`}
+                aria-label={`${r.name} 的必備食材`}
                 defaultValue={r.ingredients.join("、")}
                 onBlur={(e) => update(r.key, { ingredients: splitList(e.target.value) })}
+                className="h-8"
+              />
+              <span className="text-muted-foreground">可加</span>
+              <Input
+                aria-label={`${r.name} 的可加食材`}
+                defaultValue={r.optional_ingredients.join("、")}
+                onBlur={(e) => update(r.key, { optional_ingredients: splitList(e.target.value) })}
                 className="h-8"
               />
             </div>

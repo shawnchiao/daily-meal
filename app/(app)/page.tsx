@@ -7,7 +7,7 @@ import { getSession } from "@/lib/auth/session";
 import { listDishes } from "@/lib/dishes/queries";
 import { getMealByDate, getPendingRatingMeal } from "@/lib/meals/queries";
 import { today } from "@/lib/dates";
-import { buildPools, missingSlots, suggestTonight } from "@/lib/suggest/suggest";
+import { suggestTonight } from "@/lib/suggest/suggest";
 import { Tonight, type TonightDish } from "./tonight";
 
 export default function TonightPage() {
@@ -40,14 +40,17 @@ async function TonightContent() {
   const tonightDishes: TonightDish[] = dishes.map((d) => ({
     id: d.id,
     name: d.name,
-    category: d.category,
+    protein: d.protein,
+    veg: d.veg,
+    is_staple: d.is_staple,
+    is_soup: d.is_soup,
+    is_quick: d.is_quick,
     methods: d.methods,
     rating: d.rating,
     lastEaten: d.lastEaten,
     imageUrl: d.imageUrl,
     imageState: d.imageState,
   }));
-  const missing = missingSlots(buildPools(tonightDishes, todayDate));
   const initialCombos = suggestTonight(tonightDishes, todayDate);
   const pendingIds = dishes.filter((d) => d.imageState === "pending").map((d) => d.id);
 
@@ -75,7 +78,6 @@ async function TonightContent() {
           today={todayDate}
           dishes={tonightDishes}
           initialCombos={initialCombos}
-          missing={missing}
           todayMeal={todayMeal}
         />
       )}

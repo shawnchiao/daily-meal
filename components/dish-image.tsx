@@ -1,17 +1,17 @@
 import { cn } from "@/lib/utils";
-import { CATEGORY_EMOJI, isCategory } from "@/lib/dishes/meta";
+import { GROUP_EMOJI, primaryGroup, type DishRoles } from "@/lib/dishes/meta";
 import type { ImageState } from "@/lib/dishes/queries";
 
 type Props = {
   name: string;
-  category: string;
+  roles: DishRoles;
   imageUrl: string | null;
   imageState: ImageState;
   className?: string;
 };
 
-export function DishImage({ name, category, imageUrl, imageState, className }: Props) {
-  const emoji = isCategory(category) ? CATEGORY_EMOJI[category] : "🍽️";
+export function DishImage({ name, roles, imageUrl, imageState, className }: Props) {
+  const emoji = GROUP_EMOJI[primaryGroup(roles)];
   return (
     <div className={cn("relative aspect-square overflow-hidden bg-muted", className)}>
       {imageUrl ? (
