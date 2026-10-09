@@ -60,7 +60,7 @@
 
 ## 9. 部署與整體驗證
 
-- [ ] 9.1 建立正式 Supabase 專案並套用 migrations，確認 email + 密碼登入可用，在 Vercel 設定環境變數並部署，驗證正式網址可以登入
+- [x] 9.1 建立正式 Supabase 專案並套用 migrations，確認 email + 密碼登入可用，在 Vercel 設定環境變數並部署，驗證正式網址可以登入
 - [ ] 9.2 在正式環境以兩支手機（iOS 與 Android）跑完整流程：安裝 PWA → 兩人登入加入同一家庭 → 大量匯入 → 首頁推薦 → 就這個 → 隔天評分 → 歷史，驗證每一步都正常，並記錄發現的問題
 
 ## Workflow follow-up
