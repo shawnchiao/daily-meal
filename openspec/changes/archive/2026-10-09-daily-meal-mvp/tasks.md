@@ -24,7 +24,7 @@
 ## 4. App 外殼（app-shell）
 
 - [x] 4.1 建立根版面：`lang="zh-TW"`、底部固定導覽（今晚、菜單、紀錄、新增）並標示目前頁面，驗證 360px 寬度下沒有水平捲動（Playwright 檢查 `scrollWidth <= clientWidth`）
-- [ ] 4.2 新增 `app/manifest.ts`、各尺寸圖示、`apple-touch-icon` 與 iOS meta 標籤，以及最小的 service worker，驗證 Lighthouse 的 PWA 可安裝檢查通過，並在實機 iOS 加入主畫面後以 standalone 模式開啟
+- [x] 4.2 新增 `app/manifest.ts`、各尺寸圖示、`apple-touch-icon` 與 iOS meta 標籤，以及最小的 service worker，驗證 Lighthouse 的 PWA 可安裝檢查通過，並在實機 iOS 加入主畫面後以 standalone 模式開啟
 - [x] 4.3 建立台北時區的日期工具（今天、距今天數、「N 天前吃過／還沒吃過」文字），驗證單元測試涵蓋跨午夜（UTC 16:30 = 台北 00:30）的情況
 
 ## 5. 菜單庫（dish-catalog）
@@ -61,7 +61,7 @@
 ## 9. 部署與整體驗證
 
 - [x] 9.1 建立正式 Supabase 專案並套用 migrations，確認 email + 密碼登入可用，在 Vercel 設定環境變數並部署，驗證正式網址可以登入
-- [ ] 9.2 在正式環境以兩支手機（iOS 與 Android）跑完整流程：安裝 PWA → 兩人登入加入同一家庭 → 大量匯入 → 首頁推薦 → 就這個 → 隔天評分 → 歷史，驗證每一步都正常，並記錄發現的問題
+- [x] 9.2 在正式環境以兩支手機（iOS 與 Android）跑完整流程：安裝 PWA → 兩人登入加入同一家庭 → 大量匯入 → 首頁推薦 → 就這個 → 隔天評分 → 歷史，驗證每一步都正常，並記錄發現的問題
 
 ## Workflow follow-up
 
