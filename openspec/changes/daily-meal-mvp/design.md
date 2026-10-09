@@ -35,7 +35,7 @@ React 生態中與 Vercel 整合最好；Server Actions 與 Route Handlers 可�
 - 替代方案：全部用 service role 再自己檢查權限。權限漏洞的風險高，不採用。
 
 ### 4. 登入：Supabase Auth 的 email + 密碼，預設密碼 `123456`
-資料不敏感、只有一兩位成員，所以採用最簡單的方式：註冊時只填 email，密碼欄預先填入 `123456`；關閉 email 驗證（Confirm email），註冊後立即登入；設定頁可以用 `updateUser({ password })` 修改密碼。整個流程都在 app 內完成，也就避開了 iOS PWA 開信件連結會跳到 Safari 的問題。
+資料不敏感、只有一兩位成員，所以採用最簡單的方式：註冊時只填 email，密碼欄預先填入 `123456`；註冊由伺服器以 service role 呼叫 `auth.admin.createUser({ email_confirm: true })` 建立已驗證的帳號，再以密碼登入，因此不依賴 Supabase 的 Confirm email 設定，也不會用到寄信額度；設定頁可以用 `updateUser({ password })` 修改密碼。整個流程都在 app 內完成，也就避開了 iOS PWA 開信件連結會跳到 Safari 的問題。
 - Supabase 的密碼最短長度維持預設的 6 碼，`123456` 符合要求；不開啟密碼強度與外洩密碼檢查。
 - 替代方案：magic link 或 email OTP。需要收信，在 PWA 中體驗較差，使用者已明確不需要。
 
@@ -122,7 +122,7 @@ meal_dishes       (meal_id, dish_id, dish_name_snapshot, note null)
 全新專案，沒有既有資料。上線步驟：
 1. 建立 Supabase 專案，執行 migrations（資料表、RLS、Storage bucket 與 policy、`join_household` function）。
 2. 在 Vercel 設定環境變數：`NEXT_PUBLIC_SUPABASE_URL`、`NEXT_PUBLIC_SUPABASE_ANON_KEY`、`SUPABASE_SERVICE_ROLE_KEY`、`OPENROUTER_API_KEY`、`OPENROUTER_TEXT_MODEL`、`OPENROUTER_IMAGE_MODEL`。
-3. 在 Supabase Auth 啟用 email + 密碼登入、關閉 Confirm email，並設定網站 URL。
+3. Supabase Auth 維持預設的 email + 密碼登入即可（註冊不經過寄信流程）。
 4. 部署後由兩位使用者建立和加入家庭，並大量匯入既有的菜。
 
 回滾：Vercel 可以直接回到前一個部署；資料庫 migration 只會新增，MVP 階段不需要回滾腳本。
