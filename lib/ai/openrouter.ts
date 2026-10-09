@@ -1,0 +1,71 @@
+import "server-only";
+
+const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
+const TIMEOUT_MS = 45_000;
+
+export class AiError extends Error {}
+
+export function isAiMock() {
+  return process.env.AI_MOCK === "1";
+}
+
+type Message = { role: "system" | "user"; content: string };
+
+async function post(body: Record<string, unknown>) {
+  const key = process.env.OPENROUTER_API_KEY;
+  if (!key) throw new AiError("OPENROUTER_API_KEY 未設定");
+  const res = await fetch(ENDPOINT, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${key}`,
+      "Content-Type": "application/json",
+      "X-Title": "daily-meal",
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (!res.ok) {
+    throw new AiError(`OpenRouter ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  }
+  return res.json();
+}
+
+/** 以 JSON Schema 結構化輸出呼叫文字模型，回傳模型輸出的原始字串 */
+export async function chatJson(
+  messages: Message[],
+  schemaName: string,
+  schema: Record<string, unknown>,
+): Promise<string> {
+  const data = await post({
+    model: process.env.OPENROUTER_TEXT_MODEL,
+    messages,
+    temperature: 0.3,
+    response_format: {
+      type: "json_schema",
+      json_schema: { name: schemaName, strict: true, schema },
+    },
+  });
+  const content = data?.choices?.[0]?.message?.content;
+  if (typeof content !== "string") throw new AiError("模型沒有回傳內容");
+  return content;
+}
+
+export type GeneratedImage = { bytes: Uint8Array; contentType: string };
+
+/** 呼叫支援圖片輸出的模型，回傳第一張圖 */
+export async function generateImage(prompt: string): Promise<GeneratedImage> {
+  const data = await post({
+    model: process.env.OPENROUTER_IMAGE_MODEL,
+    messages: [{ role: "user", content: prompt }],
+    modalities: ["image", "text"],
+  });
+  const url: unknown = data?.choices?.[0]?.message?.images?.[0]?.image_url?.url;
+  if (typeof url !== "string") throw new AiError("模型沒有回傳圖片");
+  return decodeDataUrl(url);
+}
+
+export function decodeDataUrl(url: string): GeneratedImage {
+  const match = /^data:(image\/[a-z+]+);base64,(.+)$/i.exec(url);
+  if (!match) throw new AiError("圖片格式無法解析");
+  return { contentType: match[1].toLowerCase(), bytes: Uint8Array.from(Buffer.from(match[2], "base64")) };
+}

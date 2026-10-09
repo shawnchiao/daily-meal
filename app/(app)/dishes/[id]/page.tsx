@@ -1,0 +1,129 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { ChevronLeft, Pencil } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { DishImage } from "@/components/dish-image";
+import { ImagePoller } from "@/components/image-poller";
+import { NutritionFacts } from "@/components/nutrition-facts";
+import { getSession } from "@/lib/auth/session";
+import { getDish, getDishHistory } from "@/lib/dishes/queries";
+import { CATEGORY_LABELS, RATING_LABELS, isCategory, type Nutrition, type Rating } from "@/lib/dishes/meta";
+import { formatDate, lastEatenLabel, today } from "@/lib/dates";
+import { DishActions } from "./dish-actions";
+import { RatingPicker } from "./rating-picker";
+
+export const metadata: Metadata = { title: "菜" };
+
+export default function DishPage({ params }: PageProps<"/dishes/[id]">) {
+  return (
+    <div className="space-y-4">
+      <Link href="/dishes" className="-ml-1 inline-flex items-center text-sm text-muted-foreground">
+        <ChevronLeft className="size-4" />
+        菜單
+      </Link>
+      <Suspense fallback={<Skeleton className="aspect-square w-full rounded-xl" />}>
+        <DishContent params={params} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function DishContent({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const { supabase, householdId } = await getSession();
+  const dish = await getDish(supabase, id);
+  if (!dish) notFound();
+  const history = await getDishHistory(supabase, id);
+  const todayDate = today();
+
+  return (
+    <article className="space-y-5">
+      <DishImage
+        name={dish.name}
+        category={dish.category}
+        imageUrl={dish.imageUrl}
+        imageState={dish.imageState}
+        className="rounded-xl"
+      />
+      <ImagePoller pendingIds={dish.imageState === "pending" ? [dish.id] : []} />
+
+      <div className="space-y-2">
+        <div className="flex items-start justify-between gap-3">
+          <h1 className="text-2xl font-semibold">{dish.name}</h1>
+          <Link
+            href={`/dishes/${dish.id}/edit`}
+            className="flex h-9 shrink-0 items-center gap-1 rounded-full border px-3 text-sm hover:bg-muted"
+          >
+            <Pencil className="size-3.5" />
+            編輯
+          </Link>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          <Badge variant="secondary">{isCategory(dish.category) ? CATEGORY_LABELS[dish.category] : "其他"}</Badge>
+          <span>{lastEatenLabel(dish.lastEaten, todayDate)}</span>
+        </div>
+      </div>
+
+      <section className="space-y-2" aria-label="評分">
+        <h2 className="text-sm font-medium text-muted-foreground">評分</h2>
+        <RatingPicker dishId={dish.id} rating={dish.rating as Rating} />
+      </section>
+
+      {dish.methods.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="text-sm font-medium text-muted-foreground">烹飪方式</h2>
+          <ul className="flex flex-wrap gap-1.5">
+            {dish.methods.map((m) => (
+              <li key={m}>
+                <Badge variant="outline">{m}</Badge>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {dish.ingredients.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="text-sm font-medium text-muted-foreground">食材</h2>
+          <p>{dish.ingredients.join("、")}</p>
+        </section>
+      )}
+
+      {dish.nutrition && (
+        <section className="space-y-2">
+          <h2 className="text-sm font-medium text-muted-foreground">營養（每人份）</h2>
+          <NutritionFacts nutrition={dish.nutrition as Nutrition} />
+        </section>
+      )}
+
+      <section className="space-y-2" aria-label="吃過的紀錄">
+        <h2 className="text-sm font-medium text-muted-foreground">吃過的紀錄</h2>
+        {history.length === 0 ? (
+          <p className="text-sm text-muted-foreground">還沒吃過</p>
+        ) : (
+          <ul className="divide-y rounded-xl border">
+            {history.map((h) => (
+              <li key={h.date} className="space-y-0.5 px-3 py-2.5 text-sm">
+                <div className="flex justify-between">
+                  <span>{formatDate(h.date)}</span>
+                  {h.rating && <span className="text-muted-foreground">{RATING_LABELS[h.rating as Rating]}</span>}
+                </div>
+                {h.note && <p className="text-muted-foreground">📝 {h.note}</p>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <DishActions
+        dishId={dish.id}
+        householdId={householdId}
+        canRegenerate={dish.image_source !== "photo"}
+        imageState={dish.imageState}
+      />
+    </article>
+  );
+}
