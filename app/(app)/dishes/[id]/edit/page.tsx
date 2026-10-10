@@ -47,6 +47,7 @@ async function EditContent({ params }: { params: Promise<{ id: string }> }) {
           methods: dish.methods,
           ingredients: dish.ingredients,
           optional_ingredients: dish.optional_ingredients,
+          seasonings: dish.seasonings,
           rating: dish.rating as Rating,
           nutrition: dish.nutrition as Nutrition | null,
         }}

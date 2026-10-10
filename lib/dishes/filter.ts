@@ -5,6 +5,7 @@ type Filterable = DishRoles & {
   methods: string[];
   ingredients: string[];
   optional_ingredients: string[];
+  seasonings: string[];
   rating: string;
 };
 
@@ -38,14 +39,14 @@ function matchesRole(d: DishRoles, role: string | undefined) {
 
 export type DishFilter = { query?: string; role?: string; method?: string; rating?: string };
 
-/** 依名稱／食材（必備或可加）關鍵字、角色、烹飪方式、評分篩選；條件同時成立 */
+/** 依名稱／食材（必備或可加）／調料關鍵字、角色、烹飪方式、評分篩選；條件同時成立 */
 export function filterDishes<T extends Filterable>(dishes: T[], filter: DishFilter): T[] {
   const q = filter.query?.trim().toLowerCase() ?? "";
   return dishes.filter(
     (d) =>
       (!q ||
         d.name.toLowerCase().includes(q) ||
-        [...d.ingredients, ...d.optional_ingredients].some((i) => i.toLowerCase().includes(q))) &&
+        [...d.ingredients, ...d.optional_ingredients, ...d.seasonings].some((i) => i.toLowerCase().includes(q))) &&
       matchesRole(d, filter.role) &&
       (!filter.method || d.methods.includes(filter.method)) &&
       (!filter.rating || d.rating === filter.rating),

@@ -25,6 +25,7 @@ npm run dev                 # http://localhost:3000
 | `SUPABASE_SERVICE_ROLE_KEY` | `service_role key`（或 `Secret key`），只在伺服器端使用 |
 | `OPENROUTER_API_KEY` | https://openrouter.ai/keys ，只在伺服器端使用 |
 | `OPENROUTER_TEXT_MODEL` | AI 補齊欄位用的模型 |
+| `OPENROUTER_DECISION_MODEL` | 把補齊出來的每一項分類為必備／可加／調料的決策模型（Jev）；留空時只用文字模型的分類 |
 | `OPENROUTER_IMAGE_MODEL` | 生成菜色圖片用的模型（必須支援圖片輸出） |
 | `AI_MOCK` | 設為 `1` 時不呼叫 OpenRouter，回傳假資料（測試用） |
 
@@ -32,7 +33,19 @@ npm run dev                 # http://localhost:3000
 
 ### 模型選擇
 
-目前預設 `google/gemini-2.5-flash-lite`（補齊欄位）與 `google/gemini-3.1-flash-lite-image`（生圖）。2026-10 實測：補齊每道約 3 秒、不到 NT$0.01；生圖每張約 5 秒、約 NT$1.1、約 0.2 MB。`google/gemini-2.5-flash-image` 對「豚汁」等較少見的菜會只回文字、不出圖，所以沒有採用。2026-10-10 加入角色與份量後再測 9 道菜（涼拌沙拉、紅燒豆腐、滷肉飯、豚汁、白飯、牛肉麵、荷包蛋、番茄白菜蒸蝦滑、蛋花湯）：份量、可當主食、湯與快速補一道的判斷都合理，必備／可加大致正確；偶爾仍會把醬油、八角這類調味列為必備，需要使用者確認時刪掉。模型偶爾回傳無法解析的內容，程式會自動重試一次。
+目前預設 `google/gemini-3.5-flash-lite`（補齊欄位）、`typesafe/jev-1.13`（食材與調料分類）與 `google/gemini-3.1-flash-lite-image`（生圖）。2026-10 實測：補齊每道約 3 秒、不到 NT$0.01；生圖每張約 5 秒、約 NT$1.1、約 0.2 MB。`google/gemini-2.5-flash-image` 對「豚汁」等較少見的菜會只回文字、不出圖，所以沒有採用。2026-10-10 加入角色與份量後再測 9 道菜（涼拌沙拉、紅燒豆腐、滷肉飯、豚汁、白飯、牛肉麵、荷包蛋、番茄白菜蒸蝦滑、蛋花湯）：份量、可當主食、湯與快速補一道的判斷都合理，必備／可加大致正確；偶爾仍會把醬油、八角這類調味列為必備，需要使用者確認時刪掉。模型偶爾回傳無法解析的內容，程式會自動重試一次。
+
+2026-10-11 加入調料欄位：只靠 prompt 時，`gemini-2.5-flash-lite` 與 `gemini-3.5-flash-lite` 都常把辣椒、蔥、薑這類辛香料放進可加，或列出水與沙拉油；`gemini-3.8-flash` 幾乎全對，但每道要 6–7 秒、約 NT$0.11。現在的做法是兩階段：文字模型（`gemini-3.5-flash-lite`）補齊所有欄位並列出全部項目，再由決策模型 Jev 把每一項分為必備、可加、調料或不列（`lib/ai/classify-items.ts`），信心低於 0.6 時沿用文字模型的分類，Jev 失敗時整個沿用文字模型的結果。12 道菜（紅燒肉、蔥爆牛肉、莎莎醬炒飯、滷豆腐、蛋花湯、麻油雞、滷肉飯、番茄炒蛋、涼拌小黃瓜、蒜苗炒臘肉、蔥油拌麵、豚汁）實測：辛香料都歸到調料，蔥爆牛肉的蔥、麻油雞的麻油、莎莎醬、味噌留在必備，沒有水與一般食用油；每道約 2.3 秒、約 NT$0.035（Jev 約 0.5 秒、不到 NT$0.001）。限制：Jev 只能分類文字模型列出的項目，偶爾漏掉的（例如蔥油拌麵的「蔥油」）需要手動補上；模稜兩可的項目（例如蒜苗炒臘肉的紅辣椒）信心不足時會維持文字模型的分類。
+
+### 整理既有菜的食材與調料
+
+用 AI 把每道菜的食材重新分配為必備、可加與調料（與編輯頁「AI 重新判斷」相同的方式）。先預覽並存成計畫檔，確認後再照計畫檔寫入；預覽後被修改過的菜會略過。對正式環境執行時，再多讀 `.env.production.local`（後讀的檔案會覆蓋 Supabase 連線設定）：
+
+```bash
+npx tsx --env-file=.env.local scripts/reclassify-seasonings.mts plan.json           # 預覽，不寫入
+npx tsx --env-file=.env.local scripts/reclassify-seasonings.mts plan.json --apply   # 照 plan.json 寫入
+# 正式環境：--env-file=.env.local --env-file=.env.production.local
+```
 
 要換模型時可以用下面的腳本比較（與 app 使用相同的 prompt）：
 

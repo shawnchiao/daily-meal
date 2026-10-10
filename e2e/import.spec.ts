@@ -23,13 +23,20 @@ test("大量匯入三道菜，已存在的同名菜預設不勾選", async ({ pa
   await expect(clam.getByRole("button", { name: /^蛋白質 / })).toHaveAccessibleName(/蛋白質 (半份|一份)/);
   const clamProtein = (await clam.getByRole("button", { name: /^蛋白質 / }).getAttribute("aria-label"))!.includes("半份") ? 0.5 : 1;
 
+  // 修改麻婆豆腐的調料
+  const mapo = page.getByLabel("麻婆豆腐 的調料");
+  await expect(mapo).toHaveValue("醬油、米酒");
+  await mapo.fill("豆瓣醬、花椒");
+  await mapo.blur();
+
   // 剔除一筆
   await page.getByRole("checkbox", { name: "匯入 炒高麗菜" }).click();
   await page.getByRole("button", { name: "儲存 2 道菜" }).click();
   await expect(page).toHaveURL(/\/dishes$/);
 
-  const { data } = await admin.from("dishes").select("name, image_status, protein").eq("household_id", householdId);
+  const { data } = await admin.from("dishes").select("name, image_status, protein, seasonings").eq("household_id", householdId);
   expect(data?.find((d) => d.name === "蛤蜊湯")?.protein).toBe(clamProtein);
+  expect(data?.find((d) => d.name === "麻婆豆腐")?.seasonings).toEqual(["豆瓣醬", "花椒"]);
   expect(data?.map((d) => d.name).sort()).toEqual(["三杯雞", "蛤蜊湯", "麻婆豆腐"].sort());
 
   // 背景生成圖片後，列表顯示圖片

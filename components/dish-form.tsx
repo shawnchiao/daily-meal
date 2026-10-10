@@ -34,6 +34,7 @@ const EMPTY: DishInput = {
   methods: [],
   ingredients: [],
   optional_ingredients: [],
+  seasonings: [],
   rating: "unrated",
   nutrition: null,
 };
@@ -63,10 +64,16 @@ export function DishForm({ householdId, methodOptions, initial, dishId }: Props)
   }
 
   function runEnrich() {
-    // 編輯時附上目前的食材，讓 AI 判斷哪些是必備、哪些是可加
+    // 編輯時附上目前的食材與調料，讓 AI 重新分配必備、可加與調料
     const current = [...form.ingredients, ...form.optional_ingredients];
     const input = isEdit
-      ? `${form.name.trim()}${current.length ? `\n目前食材：${current.join("、")}` : ""}`
+      ? [
+          form.name.trim(),
+          current.length ? `目前食材：${current.join("、")}` : "",
+          form.seasonings.length ? `目前調料：${form.seasonings.join("、")}` : "",
+        ]
+          .filter(Boolean)
+          .join("\n")
       : recipeText.trim() || form.name.trim();
     setEnrichError(null);
     startEnrich(async () => {
@@ -85,8 +92,14 @@ export function DishForm({ householdId, methodOptions, initial, dishId }: Props)
         is_quick: e.is_quick,
       };
       if (isEdit) {
-        // 重新判斷只更新角色與食材分配，不動名稱、做法、營養
-        setForm((f) => ({ ...f, ...roles, ingredients: e.ingredients, optional_ingredients: e.optional_ingredients }));
+        // 重新判斷只更新角色、食材與調料，不動名稱、做法、營養
+        setForm((f) => ({
+          ...f,
+          ...roles,
+          ingredients: e.ingredients,
+          optional_ingredients: e.optional_ingredients,
+          seasonings: e.seasonings,
+        }));
         toast.success("已重新判斷，確認後記得儲存");
         return;
       }
@@ -98,6 +111,7 @@ export function DishForm({ householdId, methodOptions, initial, dishId }: Props)
         methods: e.methods,
         ingredients: e.ingredients,
         optional_ingredients: e.optional_ingredients,
+        seasonings: e.seasonings,
         nutrition: e.nutrition,
       }));
       toast.success("已補齊，請確認後儲存");
@@ -237,6 +251,19 @@ export function DishForm({ householdId, methodOptions, initial, dishId }: Props)
           onChange={({ required, optional }) =>
             setForm((f) => ({ ...f, ingredients: required, optional_ingredients: optional }))
           }
+        />
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="seasonings">調料</Label>
+        <IngredientInput
+          id="seasonings"
+          label="調料"
+          placeholder="輸入後按 Enter，例如：醬油"
+          toggleable={false}
+          required={form.seasonings}
+          optional={[]}
+          onChange={({ required }) => set("seasonings", required)}
         />
       </div>
 

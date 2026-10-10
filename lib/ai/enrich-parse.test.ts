@@ -14,6 +14,7 @@ describe("parseEnrichment", () => {
         methods: ["免開火"],
         ingredients: ["生菜", "沙拉醬"],
         optional_ingredients: ["小黃瓜", "番茄", "玉米粒"],
+        seasonings: ["鹽", "黑胡椒"],
         nutrition: { kcal: 150.4, protein: 3, carbs: 10, fat: 11 },
       }),
       "涼拌沙拉",
@@ -28,6 +29,7 @@ describe("parseEnrichment", () => {
       methods: ["免開火"],
       ingredients: ["生菜", "沙拉醬"],
       optional_ingredients: ["小黃瓜", "番茄", "玉米粒"],
+      seasonings: ["鹽", "黑胡椒"],
       nutrition: { kcal: 150, protein: 3, carbs: 10, fat: 11 },
     });
   });
@@ -41,6 +43,16 @@ describe("parseEnrichment", () => {
     const r = parseEnrichment(JSON.stringify({ ingredients: ["番茄", "雞蛋"], optional_ingredients: ["番茄", "蔥"] }), "x");
     expect(r.ingredients).toEqual(["番茄", "雞蛋"]);
     expect(r.optional_ingredients).toEqual(["蔥"]);
+  });
+
+  it("調料與食材重複時只留在食材；缺少 seasonings 時為空陣列", () => {
+    const r = parseEnrichment(
+      JSON.stringify({ ingredients: ["蒜苗", "蒜頭"], optional_ingredients: ["辣椒"], seasonings: ["蒜頭", "辣椒", "醬油"] }),
+      "x",
+    );
+    expect(r.ingredients).toEqual(["蒜苗", "蒜頭"]);
+    expect(r.seasonings).toEqual(["醬油"]);
+    expect(parseEnrichment(JSON.stringify({ name: "白飯" }), "x").seasonings).toEqual([]);
   });
 
   it("忽略舊的 category 與其他未知欄位", () => {

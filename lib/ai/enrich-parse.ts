@@ -1,11 +1,12 @@
 import { snapPortion, type DishRoles, type Nutrition } from "@/lib/dishes/meta";
-import { splitIngredients, uniqueTags } from "@/lib/dishes/schema";
+import { splitDishItems, uniqueTags } from "@/lib/dishes/schema";
 
 export type Enrichment = DishRoles & {
   name: string;
   methods: string[];
   ingredients: string[];
   optional_ingredients: string[];
+  seasonings: string[];
   nutrition: Nutrition | null;
 };
 
@@ -22,6 +23,7 @@ export const ENRICHMENT_JSON_SCHEMA = {
     "is_quick",
     "methods",
     "ingredients",
+    "seasonings",
     "optional_ingredients",
     "nutrition",
   ],
@@ -33,8 +35,18 @@ export const ENRICHMENT_JSON_SCHEMA = {
     is_soup: { type: "boolean" },
     is_quick: { type: "boolean", description: "10 分鐘內能做好、常拿來補一道的簡單菜" },
     methods: { type: "array", items: { type: "string" } },
-    ingredients: { type: "array", items: { type: "string" }, description: "必備食材" },
-    optional_ingredients: { type: "array", items: { type: "string" }, description: "可加食材" },
+    // 調料排在可加食材之前：模型依序產生，先列完調料，辛香料才不會被放進可加
+    ingredients: { type: "array", items: { type: "string" }, description: "必備食材（主角的辛香料、油、醬才放這裡）" },
+    seasonings: {
+      type: "array",
+      items: { type: "string" },
+      description: "完整的調料：調味料、醬料、蔥薑蒜辣椒等辛香料、香油等有味道的油；不含水與一般食用油",
+    },
+    optional_ingredients: {
+      type: "array",
+      items: { type: "string" },
+      description: "可有可無的食材；不含任何調料或辛香料（蔥、薑、蒜、辣椒都算調料）",
+    },
     nutrition: {
       type: "object",
       additionalProperties: false,
@@ -61,7 +73,7 @@ function strings(value: unknown, limit: number): string[] {
 }
 
 /**
- * 解析模型輸出並降級處理：份量 snap 到 0／0.5／1、同名食材只留在必備、忽略未知欄位。
+ * 解析模型輸出並降級處理：份量 snap 到 0／0.5／1、同名項目依 必備 > 可加 > 調料 只留一處、忽略未知欄位。
  * 無法解析成物件時丟出錯誤。
  */
 export function parseEnrichment(raw: string, fallbackName: string): Enrichment {
@@ -98,7 +110,7 @@ export function parseEnrichment(raw: string, fallbackName: string): Enrichment {
     is_soup: obj.is_soup === true,
     is_quick: obj.is_quick === true,
     methods: strings(obj.methods, 10),
-    ...splitIngredients(strings(obj.ingredients, 40), strings(obj.optional_ingredients, 40)),
+    ...splitDishItems(strings(obj.ingredients, 40), strings(obj.optional_ingredients, 40), strings(obj.seasonings, 40)),
     nutrition,
   };
 }

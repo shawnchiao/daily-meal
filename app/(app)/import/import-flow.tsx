@@ -58,6 +58,7 @@ export function ImportFlow() {
           methods: r.methods,
           ingredients: r.ingredients,
           optional_ingredients: r.optional_ingredients,
+          seasonings: r.seasonings,
           nutrition: r.nutrition,
           rating: r.rating,
         })),
@@ -138,6 +139,13 @@ export function ImportFlow() {
                 aria-label={`${r.name} 的可加食材`}
                 defaultValue={r.optional_ingredients.join("、")}
                 onBlur={(e) => update(r.key, { optional_ingredients: splitList(e.target.value) })}
+                className="h-8"
+              />
+              <span className="text-muted-foreground">調料</span>
+              <Input
+                aria-label={`${r.name} 的調料`}
+                defaultValue={r.seasonings.join("、")}
+                onBlur={(e) => update(r.key, { seasonings: splitList(e.target.value) })}
                 className="h-8"
               />
             </div>

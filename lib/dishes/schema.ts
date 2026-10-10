@@ -23,6 +23,7 @@ export const dishInputSchema = z.object({
   methods: z.array(tag).max(10).default([]),
   ingredients: z.array(tag).max(40).default([]),
   optional_ingredients: z.array(tag).max(40).default([]),
+  seasonings: z.array(tag).max(40).default([]),
   rating: z.enum(RATINGS).default("unrated"),
   nutrition: nutritionSchema.nullable().default(null),
 });
@@ -43,11 +44,13 @@ export function uniqueTags(values: string[]): string[] {
   return out;
 }
 
-/** 整理必備與可加食材：各自去重，同名只保留在必備 */
-export function splitIngredients(required: string[], optional: string[]) {
+/** 整理必備食材、可加食材與調料：各自去重，同名依 必備 > 可加 > 調料 只保留一處 */
+export function splitDishItems(required: string[], optional: string[], seasonings: string[] = []) {
   const ingredients = uniqueTags(required);
-  const set = new Set(ingredients);
-  return { ingredients, optional_ingredients: uniqueTags(optional).filter((i) => !set.has(i)) };
+  const seen = new Set(ingredients);
+  const optional_ingredients = uniqueTags(optional).filter((i) => !seen.has(i));
+  for (const i of optional_ingredients) seen.add(i);
+  return { ingredients, optional_ingredients, seasonings: uniqueTags(seasonings).filter((i) => !seen.has(i)) };
 }
 
 /** 輸入資料正規化後驗證 */
@@ -55,6 +58,6 @@ export function parseDishInput(input: DishInput) {
   return dishInputSchema.safeParse({
     ...input,
     methods: uniqueTags(input.methods ?? []),
-    ...splitIngredients(input.ingredients ?? [], input.optional_ingredients ?? []),
+    ...splitDishItems(input.ingredients ?? [], input.optional_ingredients ?? [], input.seasonings ?? []),
   });
 }

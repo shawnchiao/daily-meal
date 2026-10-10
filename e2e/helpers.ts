@@ -77,6 +77,7 @@ type SeedDish = {
   methods?: string[];
   ingredients?: string[];
   optional_ingredients?: string[];
+  seasonings?: string[];
   rating?: string;
   nutrition?: { kcal: number; protein: number; carbs: number; fat: number } | null;
 };

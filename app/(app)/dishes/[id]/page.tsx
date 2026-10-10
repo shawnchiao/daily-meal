@@ -138,6 +138,13 @@ async function DishContent({ params }: { params: Promise<{ id: string }> }) {
         </section>
       )}
 
+      {dish.seasonings.length > 0 && (
+        <section className="space-y-1" aria-label="調料">
+          <h2 className="text-sm font-medium text-muted-foreground">調料</h2>
+          <p>{dish.seasonings.join("、")}</p>
+        </section>
+      )}
+
       {dish.nutrition && (
         <section className="space-y-2">
           <h2 className="text-sm font-medium text-muted-foreground">營養（每人份）</h2>

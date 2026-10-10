@@ -1,7 +1,9 @@
 import "server-only";
 
 const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
+const DECISIONS_ENDPOINT = "https://openrouter.ai/api/alpha/decisions";
 const TIMEOUT_MS = 45_000;
+const DECISIONS_TIMEOUT_MS = 10_000;
 
 export class AiError extends Error {}
 
@@ -11,10 +13,10 @@ export function isAiMock() {
 
 type Message = { role: "system" | "user"; content: string };
 
-async function post(body: Record<string, unknown>) {
+async function post(body: Record<string, unknown>, url = ENDPOINT, timeout = TIMEOUT_MS) {
   const key = process.env.OPENROUTER_API_KEY;
   if (!key) throw new AiError("OPENROUTER_API_KEY 未設定");
-  const res = await fetch(ENDPOINT, {
+  const res = await fetch(url, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${key}`,
@@ -22,7 +24,7 @@ async function post(body: Record<string, unknown>) {
       "X-Title": "daily-meal",
     },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeout),
   });
   if (!res.ok) {
     throw new AiError(`OpenRouter ${res.status}: ${(await res.text()).slice(0, 300)}`);
@@ -48,6 +50,18 @@ export async function chatJson(
   const content = data?.choices?.[0]?.message?.content;
   if (typeof content !== "string") throw new AiError("模型沒有回傳內容");
   return content;
+}
+
+/** 呼叫決策模型（Jev），回傳各題的答案；沒有設定 OPENROUTER_DECISION_MODEL 時回傳 null */
+export async function decide(
+  state: Record<string, unknown>,
+  questions: Record<string, unknown>,
+): Promise<Record<string, unknown> | null> {
+  const model = process.env.OPENROUTER_DECISION_MODEL;
+  if (!model) return null;
+  const data = await post({ model, state, questions }, DECISIONS_ENDPOINT, DECISIONS_TIMEOUT_MS);
+  if (!data?.answers || typeof data.answers !== "object") throw new AiError("決策模型沒有回傳答案");
+  return data.answers;
 }
 
 export type GeneratedImage = { bytes: Uint8Array; contentType: string };

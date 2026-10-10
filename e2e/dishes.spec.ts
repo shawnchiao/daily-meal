@@ -43,15 +43,19 @@ test("搜尋與組合篩選，卡片顯示上次吃的時間", async ({ page }) 
     { name: "皮蛋豆腐", category: "veg", methods: ["免開火"], ingredients: ["豆腐", "皮蛋"] },
     { name: "電鍋滷肉", category: "main", methods: ["電鍋"], ingredients: ["五花肉"], rating: "love" },
     { name: "蛤蜊湯", category: "soup", methods: ["電鍋"], ingredients: ["蛤蜊"] },
+    { name: "紅燒肉", category: "main", methods: ["燉煮"], ingredients: ["豬五花"], seasonings: ["醬油", "八角"] },
   ]);
   await seedMeal(householdId, daysAgo(23), [dishes[2]]);
 
   await page.goto("/dishes");
   const list = page.getByRole("list", { name: "菜單列表" });
-  await expect(list.getByRole("listitem")).toHaveCount(4);
+  await expect(list.getByRole("listitem")).toHaveCount(5);
 
   await page.getByLabel("搜尋菜名或食材").fill("豆腐");
   await expect(list.getByRole("listitem")).toHaveCount(2);
+  await page.getByLabel("搜尋菜名或食材").fill("八角");
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(list.getByText("紅燒肉")).toBeVisible();
   await page.getByLabel("搜尋菜名或食材").fill("");
 
   await page.getByRole("group", { name: "角色篩選" }).getByRole("button", { name: "蛋白質" }).click();
@@ -62,7 +66,7 @@ test("搜尋與組合篩選，卡片顯示上次吃的時間", async ({ page }) 
 
   await page.getByRole("group", { name: "角色篩選" }).getByRole("button", { name: "全部" }).click();
   await page.getByLabel("烹飪方式篩選").selectOption("");
-  await expect(list.getByText("還沒吃過")).toHaveCount(3);
+  await expect(list.getByText("還沒吃過")).toHaveCount(4);
 });
 
 test("詳細頁顯示營養估計與吃過的日期和備註", async ({ page }) => {
