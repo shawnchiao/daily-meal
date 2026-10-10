@@ -35,6 +35,7 @@ const EMPTY: DishInput = {
   ingredients: [],
   optional_ingredients: [],
   seasonings: [],
+  optional_seasonings: [],
   rating: "unrated",
   nutrition: null,
 };
@@ -66,11 +67,12 @@ export function DishForm({ householdId, methodOptions, initial, dishId }: Props)
   function runEnrich() {
     // 編輯時附上目前的食材與調料，讓 AI 重新分配必備、可加與調料
     const current = [...form.ingredients, ...form.optional_ingredients];
+    const seasonings = [...form.seasonings, ...form.optional_seasonings];
     const input = isEdit
       ? [
           form.name.trim(),
           current.length ? `目前食材：${current.join("、")}` : "",
-          form.seasonings.length ? `目前調料：${form.seasonings.join("、")}` : "",
+          seasonings.length ? `目前調料：${seasonings.join("、")}` : "",
         ]
           .filter(Boolean)
           .join("\n")
@@ -99,6 +101,7 @@ export function DishForm({ householdId, methodOptions, initial, dishId }: Props)
           ingredients: e.ingredients,
           optional_ingredients: e.optional_ingredients,
           seasonings: e.seasonings,
+          optional_seasonings: e.optional_seasonings,
         }));
         toast.success("已重新判斷，確認後記得儲存");
         return;
@@ -112,6 +115,7 @@ export function DishForm({ householdId, methodOptions, initial, dishId }: Props)
         ingredients: e.ingredients,
         optional_ingredients: e.optional_ingredients,
         seasonings: e.seasonings,
+        optional_seasonings: e.optional_seasonings,
         nutrition: e.nutrition,
       }));
       toast.success("已補齊，請確認後儲存");
@@ -260,10 +264,11 @@ export function DishForm({ householdId, methodOptions, initial, dishId }: Props)
           id="seasonings"
           label="調料"
           placeholder="輸入後按 Enter，例如：醬油"
-          toggleable={false}
           required={form.seasonings}
-          optional={[]}
-          onChange={({ required }) => set("seasonings", required)}
+          optional={form.optional_seasonings}
+          onChange={({ required, optional }) =>
+            setForm((f) => ({ ...f, seasonings: required, optional_seasonings: optional }))
+          }
         />
       </div>
 

@@ -1,6 +1,6 @@
 import "server-only";
 import { chatJson, decide, isAiMock } from "./openrouter";
-import { applyClassification, classifyRequest, type ChoiceAnswer } from "./classify-items";
+import { applyClassification, classifyRequest, type DecisionAnswer } from "./classify-items";
 import { ENRICHMENT_JSON_SCHEMA, parseEnrichment, type Enrichment } from "./enrich-parse";
 import { enrichmentSystemPrompt } from "./enrich-prompt";
 
@@ -25,6 +25,7 @@ function mockEnrichment(input: string): Enrichment {
     ingredients: [name.slice(0, 2)],
     optional_ingredients: ["蔥"],
     seasonings: [...new Set([...current, ...(isSoup ? ["鹽"] : ["醬油", "米酒"])])],
+    optional_seasonings: ["白胡椒粉"],
     nutrition: { kcal: 320, protein: 18, carbs: 12, fat: 20 },
   };
 }
@@ -64,7 +65,7 @@ async function classifyItems(e: Enrichment): Promise<Enrichment> {
   if (Object.keys(questions).length === 0) return e;
   try {
     const answers = await decide(state, questions);
-    return answers ? applyClassification(e, answers as Record<string, ChoiceAnswer>) : e;
+    return answers ? applyClassification(e, answers as Record<string, DecisionAnswer>) : e;
   } catch (error) {
     console.warn("[enrich] classify failed, keeping text model result:", error);
     return e;

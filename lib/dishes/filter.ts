@@ -6,6 +6,7 @@ type Filterable = DishRoles & {
   ingredients: string[];
   optional_ingredients: string[];
   seasonings: string[];
+  optional_seasonings: string[];
   rating: string;
 };
 
@@ -46,7 +47,7 @@ export function filterDishes<T extends Filterable>(dishes: T[], filter: DishFilt
     (d) =>
       (!q ||
         d.name.toLowerCase().includes(q) ||
-        [...d.ingredients, ...d.optional_ingredients, ...d.seasonings].some((i) => i.toLowerCase().includes(q))) &&
+        [...d.ingredients, ...d.optional_ingredients, ...d.seasonings, ...d.optional_seasonings].some((i) => i.toLowerCase().includes(q))) &&
       matchesRole(d, filter.role) &&
       (!filter.method || d.methods.includes(filter.method)) &&
       (!filter.rating || d.rating === filter.rating),

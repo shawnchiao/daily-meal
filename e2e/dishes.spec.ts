@@ -170,8 +170,9 @@ test.describe("AI 補齊（mock）", () => {
     await page.getByRole("button", { name: "移除 蔥" }).click();
     await page.getByRole("button", { name: "儲存" }).click();
     await expect(page.getByRole("heading", { name: "蛤蜊湯" })).toBeVisible();
-    await expect(page.getByRole("region", { name: "必備食材" })).toContainText("蛤蜊");
-    await expect(page.getByRole("region", { name: "可加食材" })).toHaveCount(0);
+    const ingredients = page.getByRole("region", { name: "食材" });
+    await expect(ingredients).toContainText("蛤蜊");
+    await expect(ingredients).not.toContainText("可加");
   });
 
   test("補齊失敗時保留輸入並可手動儲存", async ({ page }) => {

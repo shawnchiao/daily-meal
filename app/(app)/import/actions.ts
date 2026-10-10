@@ -44,6 +44,7 @@ export async function prepareImport(
         ingredients: [],
         optional_ingredients: [],
         seasonings: [],
+        optional_seasonings: [],
         nutrition: null,
         rating: "unrated",
         exists: existingNames.has(name),

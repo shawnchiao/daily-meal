@@ -1,7 +1,7 @@
-// 用 AI 重新分配既有菜的必備食材、可加食材與調料（一次性整理）。
+// 用 AI 重新分配既有菜的食材與調料，以及各自的必備或可加（一次性整理）。
 // 預覽：npx tsx --env-file=.env.local [--env-file=.env.production.local] scripts/reclassify-seasonings.mts <計畫檔.json>
 //   對每道菜呼叫補齊（與 app 相同的 prompt、解析與 Jev 分類），印出差異並把結果存成計畫檔，不寫入資料庫。
-// 寫入：同樣的指令加上 --apply，只依計畫檔寫入這三個欄位；預覽後被改過的菜（updated_at 不同）會略過。
+// 寫入：同樣的指令加上 --apply，只依計畫檔寫入這四個清單；預覽後被改過的菜（updated_at 不同）會略過。
 import { readFileSync, writeFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { mapLimit } from "../lib/async.ts";
@@ -10,7 +10,7 @@ import { ENRICHMENT_JSON_SCHEMA, parseEnrichment, type Enrichment } from "../lib
 import { enrichmentSystemPrompt } from "../lib/ai/enrich-prompt.ts";
 import { DEFAULT_METHODS } from "../lib/dishes/meta.ts";
 
-type Items = { ingredients: string[]; optional_ingredients: string[]; seasonings: string[] };
+type Items = { ingredients: string[]; optional_ingredients: string[]; seasonings: string[]; optional_seasonings: string[] };
 type PlanEntry = { id: string; name: string; updated_at: string; before: Items; after: Items };
 
 const args = process.argv.slice(2);
@@ -62,7 +62,8 @@ async function classify(name: string, e: Enrichment): Promise<Items> {
 /** 與編輯頁「AI 重新判斷」相同的輸入 */
 function reviewInput(name: string, d: Items) {
   const current = [...d.ingredients, ...d.optional_ingredients];
-  return [name, current.length ? `目前食材：${current.join("、")}` : "", d.seasonings.length ? `目前調料：${d.seasonings.join("、")}` : ""]
+  const seasonings = [...d.seasonings, ...d.optional_seasonings];
+  return [name, current.length ? `目前食材：${current.join("、")}` : "", seasonings.length ? `目前調料：${seasonings.join("、")}` : ""]
     .filter(Boolean)
     .join("\n");
 }
@@ -71,11 +72,17 @@ const pick = (d: Items): Items => ({
   ingredients: d.ingredients,
   optional_ingredients: d.optional_ingredients,
   seasonings: d.seasonings,
+  optional_seasonings: d.optional_seasonings,
 });
 
 function printDiff(p: PlanEntry) {
   console.log(`\n${p.name}`);
-  const rows: [string, keyof Items][] = [["必備", "ingredients"], ["可加", "optional_ingredients"], ["調料", "seasonings"]];
+  const rows: [string, keyof Items][] = [
+    ["食材", "ingredients"],
+    ["可加食材", "optional_ingredients"],
+    ["調料", "seasonings"],
+    ["可加調料", "optional_seasonings"],
+  ];
   for (const [label, key] of rows) {
     const before = p.before[key].join("、") || "-";
     const after = p.after[key].join("、") || "-";
@@ -86,7 +93,7 @@ function printDiff(p: PlanEntry) {
 async function preview() {
   const { data, error } = await db
     .from("dishes")
-    .select("id, name, updated_at, ingredients, optional_ingredients, seasonings")
+    .select("id, name, updated_at, ingredients, optional_ingredients, seasonings, optional_seasonings")
     .is("deleted_at", null)
     .order("name");
   if (error) throw error;

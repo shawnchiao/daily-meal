@@ -7,14 +7,16 @@ describe("splitDishItems", () => {
       ingredients: ["生菜", "沙拉醬"],
       optional_ingredients: ["番茄", "小黃瓜"],
       seasonings: [],
+      optional_seasonings: [],
     });
   });
 
   it("調料與食材重複時只留在食材", () => {
-    expect(splitDishItems(["豬五花", "蔥"], ["香菇"], ["醬油", "蔥", "香菇", "醬油", " 八角 "])).toEqual({
+    expect(splitDishItems(["豬五花", "蔥"], ["香菇"], ["醬油", "蔥", "香菇", "醬油", " 八角 "], ["辣椒", "八角", "蔥"])).toEqual({
       ingredients: ["豬五花", "蔥"],
       optional_ingredients: ["香菇"],
       seasonings: ["醬油", "八角"],
+      optional_seasonings: ["辣椒"],
     });
   });
 });
@@ -28,8 +30,8 @@ describe("parseDishInput", () => {
   });
 
   it("儲存時調料與食材重複只留在食材", () => {
-    const r = parseDishInput({ ...base, ingredients: ["蔥"], seasonings: ["蔥", "醬油"] });
-    expect(r.success && r.data).toMatchObject({ ingredients: ["蔥"], seasonings: ["醬油"] });
+    const r = parseDishInput({ ...base, ingredients: ["蔥"], seasonings: ["蔥", "醬油"], optional_seasonings: ["醬油", "白胡椒"] });
+    expect(r.success && r.data).toMatchObject({ ingredients: ["蔥"], seasonings: ["醬油"], optional_seasonings: ["白胡椒"] });
   });
 
   it("拒絕不允許的份量", () => {

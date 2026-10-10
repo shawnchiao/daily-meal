@@ -24,6 +24,7 @@ export const dishInputSchema = z.object({
   ingredients: z.array(tag).max(40).default([]),
   optional_ingredients: z.array(tag).max(40).default([]),
   seasonings: z.array(tag).max(40).default([]),
+  optional_seasonings: z.array(tag).max(40).default([]),
   rating: z.enum(RATINGS).default("unrated"),
   nutrition: nutritionSchema.nullable().default(null),
 });
@@ -44,13 +45,28 @@ export function uniqueTags(values: string[]): string[] {
   return out;
 }
 
-/** 整理必備食材、可加食材與調料：各自去重，同名依 必備 > 可加 > 調料 只保留一處 */
-export function splitDishItems(required: string[], optional: string[], seasonings: string[] = []) {
-  const ingredients = uniqueTags(required);
-  const seen = new Set(ingredients);
-  const optional_ingredients = uniqueTags(optional).filter((i) => !seen.has(i));
-  for (const i of optional_ingredients) seen.add(i);
-  return { ingredients, optional_ingredients, seasonings: uniqueTags(seasonings).filter((i) => !seen.has(i)) };
+/**
+ * 整理食材與調料的四個清單：各自去重，同名只保留一處，
+ * 優先順序為 必備食材 > 可加食材 > 必備調料 > 可加調料
+ */
+export function splitDishItems(
+  required: string[],
+  optional: string[],
+  seasonings: string[] = [],
+  optionalSeasonings: string[] = [],
+) {
+  const seen = new Set<string>();
+  const take = (values: string[]) => {
+    const out = uniqueTags(values).filter((v) => !seen.has(v));
+    for (const v of out) seen.add(v);
+    return out;
+  };
+  return {
+    ingredients: take(required),
+    optional_ingredients: take(optional),
+    seasonings: take(seasonings),
+    optional_seasonings: take(optionalSeasonings),
+  };
 }
 
 /** 輸入資料正規化後驗證 */
@@ -58,6 +74,11 @@ export function parseDishInput(input: DishInput) {
   return dishInputSchema.safeParse({
     ...input,
     methods: uniqueTags(input.methods ?? []),
-    ...splitDishItems(input.ingredients ?? [], input.optional_ingredients ?? [], input.seasonings ?? []),
+    ...splitDishItems(
+      input.ingredients ?? [],
+      input.optional_ingredients ?? [],
+      input.seasonings ?? [],
+      input.optional_seasonings ?? [],
+    ),
   });
 }

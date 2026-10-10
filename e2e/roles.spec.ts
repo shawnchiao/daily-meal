@@ -37,16 +37,17 @@ test("食材：點一下在必備與可加之間切換", async ({ page }) => {
   await expect(page.getByRole("button", { name: "番茄（可加），點一下切換" })).toBeVisible();
   await page.getByRole("button", { name: "儲存" }).click();
 
-  await expect(page.getByRole("region", { name: "必備食材" })).toHaveText(/生菜、沙拉醬/);
-  await expect(page.getByRole("region", { name: "可加食材" })).toHaveText(/小黃瓜、番茄/);
+  const ingredients = page.getByRole("region", { name: "食材" });
+  await expect(ingredients).toContainText("生菜、沙拉醬");
+  await expect(ingredients).toContainText("可加：小黃瓜、番茄");
 
   // 編輯時再點一下切回必備
   await page.getByRole("link", { name: "編輯" }).click();
   await page.waitForLoadState("networkidle");
   await page.getByRole("button", { name: "番茄（可加），點一下切換" }).click();
   await page.getByRole("button", { name: "儲存" }).click();
-  await expect(page.getByRole("region", { name: "必備食材" })).toHaveText(/生菜、沙拉醬、番茄/);
-  await expect(page.getByRole("region", { name: "可加食材" })).toHaveText(/小黃瓜/);
+  await expect(ingredients).toContainText("生菜、沙拉醬、番茄");
+  await expect(ingredients).toContainText("可加：小黃瓜");
 });
 
 test("白飯顯示主食基底，滷肉飯顯示可當主食", async ({ page }) => {
@@ -74,30 +75,33 @@ test("AI 補齊（mock）填入角色與必備／可加食材", async ({ page })
   await expect(roles.getByRole("button", { name: "快速補一道" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: "涼拌（必備），點一下切換" })).toBeVisible();
   await expect(page.getByRole("button", { name: "蔥（可加），點一下切換" })).toBeVisible();
-  const seasonings = page.getByRole("list", { name: "調料" });
-  await expect(seasonings).toContainText("醬油");
-  await expect(seasonings).toContainText("米酒");
+  await expect(page.getByRole("button", { name: "醬油（必備），點一下切換" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "白胡椒粉（可加），點一下切換" })).toBeVisible();
   await page.getByRole("button", { name: "移除 米酒" }).click();
   await page.getByRole("button", { name: "儲存" }).click();
-  await expect(page.getByRole("region", { name: "可加食材" })).toContainText("蔥");
-  await expect(page.getByRole("region", { name: "調料" })).toHaveText(/醬油/);
-  await expect(page.getByRole("region", { name: "調料" })).not.toContainText("米酒");
+  await expect(page.getByRole("region", { name: "食材" })).toContainText("可加：蔥");
+  const seasonings = page.getByRole("region", { name: "調料" });
+  await expect(seasonings).toContainText("醬油");
+  await expect(seasonings).toContainText("可加：白胡椒粉");
+  await expect(seasonings).not.toContainText("米酒");
 });
 
-test("調料：輸入後在詳細頁的調料區塊顯示，點調料不會切換；沒有調料時不顯示", async ({ page }) => {
+test("調料：點一下切換必備與可加，詳細頁先列必備再列可加；沒有調料時不顯示", async ({ page }) => {
   await newHousehold(page);
   await page.goto("/new");
   await page.waitForLoadState("networkidle");
-  await page.getByLabel("菜名").fill("紅燒肉");
-  await page.getByRole("textbox", { name: "食材" }).fill("豬五花、");
-  await page.getByRole("textbox", { name: "調料" }).fill("醬油、冰糖、八角、");
-  const seasonings = page.getByRole("list", { name: "調料" });
-  await expect(seasonings.getByRole("listitem")).toHaveCount(3);
-  await expect(seasonings.getByRole("button", { name: /點一下切換/ })).toHaveCount(0);
+  await page.getByLabel("菜名").fill("麻油雞");
+  await page.getByRole("textbox", { name: "食材" }).fill("雞肉、");
+  await page.getByRole("textbox", { name: "調料" }).fill("麻油、老薑、白胡椒、");
+  await expect(page.getByRole("list", { name: "調料" }).getByRole("listitem")).toHaveCount(3);
+  await page.getByRole("button", { name: "白胡椒（必備），點一下切換" }).click();
+  await expect(page.getByRole("button", { name: "白胡椒（可加），點一下切換" })).toBeVisible();
   await page.getByRole("button", { name: "儲存" }).click();
 
-  await expect(page.getByRole("region", { name: "必備食材" })).toHaveText(/豬五花/);
-  await expect(page.getByRole("region", { name: "調料" })).toHaveText(/醬油、冰糖、八角/);
+  await expect(page.getByRole("region", { name: "食材" })).toContainText("雞肉");
+  const seasonings = page.getByRole("region", { name: "調料" });
+  await expect(seasonings).toContainText("麻油、老薑");
+  await expect(seasonings).toContainText("可加：白胡椒");
 
   await page.goto("/new");
   await page.waitForLoadState("networkidle");
@@ -129,12 +133,13 @@ test("編輯頁 AI 重新判斷：儲存前不寫入，儲存後名稱與圖片�
 
   await page.getByRole("button", { name: "儲存" }).click();
   await expect(page.getByRole("region", { name: "角色" })).toContainText("蛋白質 一份");
-  const after = (await admin.from("dishes").select("name, image_path, methods, protein, seasonings").eq("id", tofu.id).single()).data;
+  const after = (await admin.from("dishes").select("name, image_path, methods, protein, seasonings, optional_seasonings").eq("id", tofu.id).single()).data;
   expect(after).toMatchObject({
     name: "紅燒豆腐",
     image_path: `${householdId}/keep.webp`,
     methods: ["炒鍋"],
     protein: 1,
     seasonings: ["番茄醬", "醬油", "米酒"],
+    optional_seasonings: ["白胡椒粉"],
   });
 });

@@ -59,6 +59,7 @@ export function ImportFlow() {
           ingredients: r.ingredients,
           optional_ingredients: r.optional_ingredients,
           seasonings: r.seasonings,
+          optional_seasonings: r.optional_seasonings,
           nutrition: r.nutrition,
           rating: r.rating,
         })),
@@ -119,7 +120,7 @@ export function ImportFlow() {
                 {r.enrichFailed && <Badge variant="destructive">補齊失敗，可手動填寫</Badge>}
               </div>
             )}
-            <div className="grid grid-cols-[3.5rem_1fr] items-center gap-x-2 gap-y-1.5 text-sm">
+            <div className="grid grid-cols-[4.5rem_1fr] items-center gap-x-2 gap-y-1.5 text-sm">
               <span className="text-muted-foreground">做法</span>
               <Input
                 aria-label={`${r.name} 的做法`}
@@ -127,7 +128,7 @@ export function ImportFlow() {
                 onBlur={(e) => update(r.key, { methods: splitList(e.target.value) })}
                 className="h-8"
               />
-              <span className="text-muted-foreground">必備</span>
+              <span className="text-muted-foreground">食材</span>
               <Input
                 aria-label={`${r.name} 的必備食材`}
                 defaultValue={r.ingredients.join("、")}
@@ -146,6 +147,13 @@ export function ImportFlow() {
                 aria-label={`${r.name} 的調料`}
                 defaultValue={r.seasonings.join("、")}
                 onBlur={(e) => update(r.key, { seasonings: splitList(e.target.value) })}
+                className="h-8"
+              />
+              <span className="text-muted-foreground">可加調料</span>
+              <Input
+                aria-label={`${r.name} 的可加調料`}
+                defaultValue={r.optional_seasonings.join("、")}
+                onBlur={(e) => update(r.key, { optional_seasonings: splitList(e.target.value) })}
                 className="h-8"
               />
             </div>

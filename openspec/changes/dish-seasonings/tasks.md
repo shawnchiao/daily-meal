@@ -30,7 +30,16 @@
 
 - [x] 5.1 `npm run lint`、`tsc --noEmit`、單元測試、db 測試與完整的 Playwright 測試全部通過
 
+## 6. 調料分必備與可加（第二版：種類 × 必要性）
+
+- [x] 6.1 新增 migration：`dishes` 加上 `optional_seasonings text[] not null default '{}'`，重新產生型別；`dishInputSchema` 加入 `optional_seasonings`，`splitDishItems` 改為四個清單（必備食材 > 可加食材 > 必備調料 > 可加調料），`filterDishes` 比對四個清單。驗證方式：`supabase db reset` 成功，`schema.test.ts` 與 `filter.test.ts` 涵蓋四個清單的去重與「搜白胡椒找到可加調料」，`tsc --noEmit` 通過
+- [x] 6.2 表單的調料輸入改為可切換必備／可加；詳細頁改為「食材」「調料」兩區，各區先列必備、再以淡色列「可加：…」；匯入確認清單改為四個欄位。驗證 Playwright 測試：麻油雞輸入麻油、老薑、白胡椒並把白胡椒點成可加，儲存後調料區顯示「麻油、老薑」與「可加：白胡椒」；涼拌沙拉的食材區顯示必備與可加；沒有調料時不顯示調料區；匯入時修改可加調料後儲存
+- [x] 6.3 prompt 改為兩個維度的分界規則，schema 改為四個清單（順序：必備食材、必備調料、可加食材、可加調料），解析與 mock 跟著調整；「AI 重新判斷」的「目前調料」合併兩種調料並回填四個清單。驗證方式：`enrich-parse.test.ts` 涵蓋四個清單的讀取與去重，Playwright（mock）的補齊與重新判斷測試確認可加調料被填入、儲存前資料庫不變
+- [x] 6.4 Jev 分類改為每個項目兩題（種類 Choice＋必備 Noul），依門檻套用、失敗沿用 LLM。驗證方式：`classify-items.test.ts` 涵蓋種類與必要性各自的高低信心、omit 移除、缺答案沿用 LLM；`compare-text-models.mts` 對麻油雞、涼拌沙拉、蔥爆牛肉、滷豆腐、紅燒肉、莎莎醬炒飯、蛋花湯、豚汁實測，確認麻油與沙拉醬是必備調料、蔥爆牛肉的蔥是必備食材、辣椒多為可加調料、沒有水與一般食用油，結果更新到 README 的模型選擇段落
+- [x] 6.5 整理腳本改為處理四個清單，README 用法同步更新。驗證方式：對本機資料庫預覽時資料不變，`--apply` 後只有四個清單改變、預覽後被修改的菜被略過
+- [x] 6.6 `npm run lint`、`tsc --noEmit`、單元測試、db 測試與完整的 Playwright 測試全部通過
+
 ## Workflow follow-up
 
-- Vercel Production 更新 `OPENROUTER_TEXT_MODEL`、新增 `OPENROUTER_DECISION_MODEL`；正式環境：`supabase db push` → 部署 → 執行整理腳本並預覽（輸出存成檔案）→ 確認後加上 `--apply`。
+- 第一版已上線（`seasonings` 欄位、Vercel 環境變數）。第二版：正式環境 `supabase db push`（`optional_seasonings`）→ 部署 → 執行整理腳本並預覽 → 確認後加上 `--apply`。
 - 部署和整理完成後，執行 archive 並同步 specs。

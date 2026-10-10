@@ -36,7 +36,7 @@ async function run(model: string, dish: string) {
     return {
       secs,
       cost: data.usage?.cost ?? 0,
-      text: `蛋白${PORTION_LABELS[e.protein as Portion]} 蔬菜${PORTION_LABELS[e.veg as Portion]} [${flags}]｜必備 ${e.ingredients.join("、")}｜可加 ${e.optional_ingredients.join("、") || "-"}｜調料 ${e.seasonings.join("、") || "-"}`,
+      text: `蛋白${PORTION_LABELS[e.protein as Portion]} 蔬菜${PORTION_LABELS[e.veg as Portion]} [${flags}]\n    食材 ${e.ingredients.join("、")}｜可加 ${e.optional_ingredients.join("、") || "-"}\n    調料 ${e.seasonings.join("、") || "-"}｜可加 ${e.optional_seasonings.join("、") || "-"}`,
     };
   } catch {
     return { secs: (Date.now() - t0) / 1000, cost: data.usage?.cost ?? 0, text: `解析失敗 ${JSON.stringify(data).slice(0, 120)}` };

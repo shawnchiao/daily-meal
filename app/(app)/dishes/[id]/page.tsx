@@ -124,26 +124,8 @@ async function DishContent({ params }: { params: Promise<{ id: string }> }) {
         </section>
       )}
 
-      {dish.ingredients.length > 0 && (
-        <section className="space-y-1" aria-label="必備食材">
-          <h2 className="text-sm font-medium text-muted-foreground">必備食材</h2>
-          <p>{dish.ingredients.join("、")}</p>
-        </section>
-      )}
-
-      {dish.optional_ingredients.length > 0 && (
-        <section className="space-y-1" aria-label="可加食材">
-          <h2 className="text-sm font-medium text-muted-foreground">可加食材</h2>
-          <p className="text-muted-foreground">{dish.optional_ingredients.join("、")}</p>
-        </section>
-      )}
-
-      {dish.seasonings.length > 0 && (
-        <section className="space-y-1" aria-label="調料">
-          <h2 className="text-sm font-medium text-muted-foreground">調料</h2>
-          <p>{dish.seasonings.join("、")}</p>
-        </section>
-      )}
+      <ItemSection label="食材" required={dish.ingredients} optional={dish.optional_ingredients} />
+      <ItemSection label="調料" required={dish.seasonings} optional={dish.optional_seasonings} />
 
       {dish.nutrition && (
         <section className="space-y-2">
@@ -178,5 +160,17 @@ async function DishContent({ params }: { params: Promise<{ id: string }> }) {
         imageState={dish.imageState}
       />
     </article>
+  );
+}
+
+/** 食材或調料：先列必備，再以淡色列可加；兩者皆空時不顯示 */
+function ItemSection({ label, required, optional }: { label: string; required: string[]; optional: string[] }) {
+  if (required.length === 0 && optional.length === 0) return null;
+  return (
+    <section className="space-y-1" aria-label={label}>
+      <h2 className="text-sm font-medium text-muted-foreground">{label}</h2>
+      {required.length > 0 && <p>{required.join("、")}</p>}
+      {optional.length > 0 && <p className="text-muted-foreground">可加：{optional.join("、")}</p>}
+    </section>
   );
 }

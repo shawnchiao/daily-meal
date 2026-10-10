@@ -45,14 +45,14 @@ isOneToOne: false
                   ]
                 },"dishes": {
                   Row: {
-                    "created_at": string,"deleted_at": string | null,"household_id": string,"id": string,"image_path": string | null,"image_requested_at": string | null,"image_source": string | null,"image_status": string,"ingredients": (string)[],"is_quick": boolean,"is_soup": boolean,"is_staple": boolean,"methods": (string)[],"name": string,"nutrition": Json | null,"optional_ingredients": (string)[],"protein": number,"rating": string,"seasonings": (string)[],"updated_at": string,"veg": number
+                    "created_at": string,"deleted_at": string | null,"household_id": string,"id": string,"image_path": string | null,"image_requested_at": string | null,"image_source": string | null,"image_status": string,"ingredients": (string)[],"is_quick": boolean,"is_soup": boolean,"is_staple": boolean,"methods": (string)[],"name": string,"nutrition": Json | null,"optional_ingredients": (string)[],"optional_seasonings": (string)[],"protein": number,"rating": string,"seasonings": (string)[],"updated_at": string,"veg": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"deleted_at"?: string | null,"household_id": string,"id"?: string,"image_path"?: string | null,"image_requested_at"?: string | null,"image_source"?: string | null,"image_status"?: string,"ingredients"?: (string)[],"is_quick"?: boolean,"is_soup"?: boolean,"is_staple"?: boolean,"methods"?: (string)[],"name": string,"nutrition"?: Json | null,"optional_ingredients"?: (string)[],"protein"?: number,"rating"?: string,"seasonings"?: (string)[],"updated_at"?: string,"veg"?: number
+                    "created_at"?: string,"deleted_at"?: string | null,"household_id": string,"id"?: string,"image_path"?: string | null,"image_requested_at"?: string | null,"image_source"?: string | null,"image_status"?: string,"ingredients"?: (string)[],"is_quick"?: boolean,"is_soup"?: boolean,"is_staple"?: boolean,"methods"?: (string)[],"name": string,"nutrition"?: Json | null,"optional_ingredients"?: (string)[],"optional_seasonings"?: (string)[],"protein"?: number,"rating"?: string,"seasonings"?: (string)[],"updated_at"?: string,"veg"?: number
                   }
                   Update: {
-                    "created_at"?: string,"deleted_at"?: string | null,"household_id"?: string,"id"?: string,"image_path"?: string | null,"image_requested_at"?: string | null,"image_source"?: string | null,"image_status"?: string,"ingredients"?: (string)[],"is_quick"?: boolean,"is_soup"?: boolean,"is_staple"?: boolean,"methods"?: (string)[],"name"?: string,"nutrition"?: Json | null,"optional_ingredients"?: (string)[],"protein"?: number,"rating"?: string,"seasonings"?: (string)[],"updated_at"?: string,"veg"?: number
+                    "created_at"?: string,"deleted_at"?: string | null,"household_id"?: string,"id"?: string,"image_path"?: string | null,"image_requested_at"?: string | null,"image_source"?: string | null,"image_status"?: string,"ingredients"?: (string)[],"is_quick"?: boolean,"is_soup"?: boolean,"is_staple"?: boolean,"methods"?: (string)[],"name"?: string,"nutrition"?: Json | null,"optional_ingredients"?: (string)[],"optional_seasonings"?: (string)[],"protein"?: number,"rating"?: string,"seasonings"?: (string)[],"updated_at"?: string,"veg"?: number
                   }
                   Relationships: [
                     {

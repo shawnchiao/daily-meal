@@ -12,9 +12,10 @@ describe("parseEnrichment", () => {
         is_soup: false,
         is_quick: true,
         methods: ["免開火"],
-        ingredients: ["生菜", "沙拉醬"],
+        ingredients: ["生菜"],
         optional_ingredients: ["小黃瓜", "番茄", "玉米粒"],
-        seasonings: ["鹽", "黑胡椒"],
+        seasonings: ["沙拉醬"],
+        optional_seasonings: ["黑胡椒"],
         nutrition: { kcal: 150.4, protein: 3, carbs: 10, fat: 11 },
       }),
       "涼拌沙拉",
@@ -27,9 +28,10 @@ describe("parseEnrichment", () => {
       is_soup: false,
       is_quick: true,
       methods: ["免開火"],
-      ingredients: ["生菜", "沙拉醬"],
+      ingredients: ["生菜"],
       optional_ingredients: ["小黃瓜", "番茄", "玉米粒"],
-      seasonings: ["鹽", "黑胡椒"],
+      seasonings: ["沙拉醬"],
+      optional_seasonings: ["黑胡椒"],
       nutrition: { kcal: 150, protein: 3, carbs: 10, fat: 11 },
     });
   });
@@ -45,14 +47,20 @@ describe("parseEnrichment", () => {
     expect(r.optional_ingredients).toEqual(["蔥"]);
   });
 
-  it("調料與食材重複時只留在食材；缺少 seasonings 時為空陣列", () => {
+  it("調料與食材重複時只留在食材、必備優先於可加；缺少調料時為空陣列", () => {
     const r = parseEnrichment(
-      JSON.stringify({ ingredients: ["蒜苗", "蒜頭"], optional_ingredients: ["辣椒"], seasonings: ["蒜頭", "辣椒", "醬油"] }),
+      JSON.stringify({
+        ingredients: ["蒜苗", "蒜頭"],
+        optional_ingredients: ["辣椒"],
+        seasonings: ["蒜頭", "辣椒", "醬油"],
+        optional_seasonings: ["醬油", "白胡椒"],
+      }),
       "x",
     );
     expect(r.ingredients).toEqual(["蒜苗", "蒜頭"]);
     expect(r.seasonings).toEqual(["醬油"]);
-    expect(parseEnrichment(JSON.stringify({ name: "白飯" }), "x").seasonings).toEqual([]);
+    expect(r.optional_seasonings).toEqual(["白胡椒"]);
+    expect(parseEnrichment(JSON.stringify({ name: "白飯" }), "x")).toMatchObject({ seasonings: [], optional_seasonings: [] });
   });
 
   it("忽略舊的 category 與其他未知欄位", () => {
