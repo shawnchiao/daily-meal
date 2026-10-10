@@ -1,14 +1,25 @@
 import { snapPortion, type DishRoles, type Nutrition } from "@/lib/dishes/meta";
-import { splitDishItems, uniqueTags } from "@/lib/dishes/schema";
+import { uniqueTags } from "@/lib/dishes/schema";
 
-export type Enrichment = DishRoles & {
-  name: string;
-  methods: string[];
+/** 食材與調料的四個清單（種類 x 必要性） */
+export type DishItemLists = {
   ingredients: string[];
   optional_ingredients: string[];
   seasonings: string[];
   optional_seasonings: string[];
-  nutrition: Nutrition | null;
+};
+
+export type Enrichment = DishRoles &
+  DishItemLists & {
+    name: string;
+    methods: string[];
+    nutrition: Nutrition | null;
+  };
+
+/** 文字模型的結果：項目只分必備與可加，還沒分食材或調料 */
+export type EnrichmentDraft = Omit<Enrichment, keyof DishItemLists> & {
+  required_items: string[];
+  optional_items: string[];
 };
 
 /** 給模型的 JSON Schema（strict 模式） */
@@ -23,10 +34,8 @@ export const ENRICHMENT_JSON_SCHEMA = {
     "is_soup",
     "is_quick",
     "methods",
-    "ingredients",
-    "seasonings",
-    "optional_ingredients",
-    "optional_seasonings",
+    "required_items",
+    "optional_items",
     "nutrition",
   ],
   properties: {
@@ -37,22 +46,15 @@ export const ENRICHMENT_JSON_SCHEMA = {
     is_soup: { type: "boolean" },
     is_quick: { type: "boolean", description: "10 分鐘內能做好、常拿來補一道的簡單菜" },
     methods: { type: "array", items: { type: "string" } },
-    // 先必備再可加：模型依序產生，先列完必備的食材與調料，辛香料才不會被順手放進可加食材
-    ingredients: { type: "array", items: { type: "string" }, description: "必備食材：吃進去、份量是主體的東西" },
-    seasonings: {
+    required_items: {
       type: "array",
       items: { type: "string" },
-      description: "必備調料：少了就不是這道菜的調味料、醬料、辛香料、有味道的油；不含水與一般食用油",
+      description: "必備：一般做這道菜都會放的食材與調料，不分種類",
     },
-    optional_ingredients: {
+    optional_items: {
       type: "array",
       items: { type: "string" },
-      description: "可加食材：可有可無的食材；不含任何調料或辛香料（蔥、薑、蒜、辣椒都算調料）",
-    },
-    optional_seasonings: {
-      type: "array",
-      items: { type: "string" },
-      description: "可加調料：可有可無的調料（例如可加可不加的辣椒、白胡椒）",
+      description: "可加：看個人喜好的食材與調料，不分種類",
     },
     nutrition: {
       type: "object",
@@ -68,6 +70,12 @@ export const ENRICHMENT_JSON_SCHEMA = {
   },
 } as const;
 
+/** 同名項目只留在必備 */
+function splitRequired(required: string[], optional: string[]) {
+  const set = new Set(required);
+  return { required_items: required, optional_items: optional.filter((i) => !set.has(i)) };
+}
+
 function num(value: unknown, max: number): number | null {
   const n = typeof value === "string" ? Number(value) : value;
   if (typeof n !== "number" || !Number.isFinite(n) || n < 0 || n > max) return null;
@@ -80,10 +88,10 @@ function strings(value: unknown, limit: number): string[] {
 }
 
 /**
- * 解析模型輸出並降級處理：份量 snap 到 0／0.5／1、同名項目只留一處（食材優先於調料、必備優先於可加）、忽略未知欄位。
+ * 解析模型輸出並降級處理：份量 snap 到 0／0.5／1、同名項目只留在必備、忽略未知欄位。
  * 無法解析成物件時丟出錯誤。
  */
-export function parseEnrichment(raw: string, fallbackName: string): Enrichment {
+export function parseEnrichment(raw: string, fallbackName: string): EnrichmentDraft {
   let data: unknown;
   try {
     data = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, ""));
@@ -117,12 +125,7 @@ export function parseEnrichment(raw: string, fallbackName: string): Enrichment {
     is_soup: obj.is_soup === true,
     is_quick: obj.is_quick === true,
     methods: strings(obj.methods, 10),
-    ...splitDishItems(
-      strings(obj.ingredients, 40),
-      strings(obj.optional_ingredients, 40),
-      strings(obj.seasonings, 40),
-      strings(obj.optional_seasonings, 40),
-    ),
+    ...splitRequired(strings(obj.required_items, 60), strings(obj.optional_items, 60)),
     nutrition,
   };
 }

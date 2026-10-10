@@ -5,8 +5,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { mapLimit } from "../lib/async.ts";
-import { applyClassification, classifyRequest } from "../lib/ai/classify-items.ts";
-import { ENRICHMENT_JSON_SCHEMA, parseEnrichment, type Enrichment } from "../lib/ai/enrich-parse.ts";
+import { applyKinds, classifyRequest } from "../lib/ai/classify-items.ts";
+import { ENRICHMENT_JSON_SCHEMA, parseEnrichment, type EnrichmentDraft } from "../lib/ai/enrich-parse.ts";
 import { enrichmentSystemPrompt } from "../lib/ai/enrich-prompt.ts";
 import { DEFAULT_METHODS } from "../lib/dishes/meta.ts";
 
@@ -26,7 +26,7 @@ const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPAB
 });
 const headers = { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, "Content-Type": "application/json" };
 
-async function enrich(input: string, fallbackName: string): Promise<Enrichment> {
+async function enrich(input: string, fallbackName: string): Promise<EnrichmentDraft> {
   const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     headers,
@@ -43,19 +43,20 @@ async function enrich(input: string, fallbackName: string): Promise<Enrichment> 
   return parseEnrichment((await res.json()).choices[0].message.content, fallbackName);
 }
 
-async function classify(name: string, e: Enrichment): Promise<Items> {
-  const model = process.env.OPENROUTER_DECISION_MODEL;
-  if (!model) return e;
-  try {
+/** 與 app 相同：決策模型判斷食材或調料；失敗時重試一次 */
+async function classify(draft: EnrichmentDraft): Promise<Items> {
+  const once = async () => {
     const res = await fetch("https://openrouter.ai/api/alpha/decisions", {
       method: "POST",
       headers,
-      body: JSON.stringify({ model, ...classifyRequest(name, e) }),
+      body: JSON.stringify({ model: process.env.OPENROUTER_DECISION_MODEL, ...classifyRequest(draft) }),
     });
-    return applyClassification(e, (await res.json()).answers ?? {});
-  } catch (error) {
-    console.warn(`  ${name}: 分類失敗，沿用文字模型的結果`, error);
-    return e;
+    return applyKinds(draft, (await res.json()).answers ?? {});
+  };
+  try {
+    return await once();
+  } catch {
+    return once();
   }
 }
 
@@ -99,7 +100,7 @@ async function preview() {
   if (error) throw error;
   const plan = await mapLimit(data, 4, async (d): Promise<PlanEntry> => {
     const before = pick(d);
-    const after = pick(await classify(d.name, await enrich(reviewInput(d.name, before), d.name)));
+    const after = pick(await classify({ ...(await enrich(reviewInput(d.name, before), d.name)), name: d.name }));
     return { id: d.id, name: d.name, updated_at: d.updated_at, before, after };
   });
   plan.forEach(printDiff);

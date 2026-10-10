@@ -39,6 +39,13 @@
 - [x] 6.5 整理腳本改為處理四個清單，README 用法同步更新。驗證方式：對本機資料庫預覽時資料不變，`--apply` 後只有四個清單改變、預覽後被修改的菜被略過
 - [x] 6.6 `npm run lint`、`tsc --noEmit`、單元測試、db 測試與完整的 Playwright 測試全部通過
 
+## 7. 分工調整：文字模型列項目與必要性、Jev 只判斷種類
+
+- [x] 7.1 文字模型的 schema 改為 `required_items`、`optional_items`，prompt 改為只列項目與必要性（含醬料寫醬名、同一樣東西只寫一次），解析回傳草稿。驗證 `enrich-parse.test.ts` 涵蓋兩個清單的讀取、同名只留在必備、缺欄位時為空陣列
+- [x] 7.2 `classify-items.ts` 改為每個項目一題種類，取最高機率合併成四個清單、omit 移除、缺答案視為失敗；`enrichDish` 失敗時重試一次後拋出錯誤，未設定 `OPENROUTER_DECISION_MODEL` 時拋出錯誤；mock 不變。驗證 `classify-items.test.ts` 涵蓋四種組合、omit、缺答案拋錯，Playwright（mock）補齊與重新判斷測試通過
+- [x] 7.3 `compare-text-models.mts` 與 `reclassify-seasonings.mts` 改用新流程，README 的模型段落更新。驗證方式：對麻油雞、涼拌沙拉、蔥爆牛肉、紅燒肉、莎莎醬炒飯、豚汁、蘿蔔魚丸湯實測，確認麻油與沙拉醬是必備調料、蔥爆牛肉的蔥是食材、芹菜是食材、莎莎醬沒有被拆成原料；整理腳本對本機資料庫預覽時資料不變、`--apply` 只改四個清單
+- [x] 7.4 `npm run lint`、`tsc --noEmit`、單元測試、db 測試與完整的 Playwright 測試全部通過
+
 ## Workflow follow-up
 
 - 第一版已上線（`seasonings` 欄位、Vercel 環境變數）。第二版：正式環境 `supabase db push`（`optional_seasonings`）→ 部署 → 執行整理腳本並預覽 → 確認後加上 `--apply`。

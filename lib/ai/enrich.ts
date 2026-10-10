@@ -1,7 +1,7 @@
 import "server-only";
 import { chatJson, decide, isAiMock } from "./openrouter";
-import { applyClassification, classifyRequest, type DecisionAnswer } from "./classify-items";
-import { ENRICHMENT_JSON_SCHEMA, parseEnrichment, type Enrichment } from "./enrich-parse";
+import { applyKinds, classifyRequest, type DecisionAnswer } from "./classify-items";
+import { ENRICHMENT_JSON_SCHEMA, parseEnrichment, type Enrichment, type EnrichmentDraft } from "./enrich-parse";
 import { enrichmentSystemPrompt } from "./enrich-prompt";
 
 function mockEnrichment(input: string): Enrichment {
@@ -49,25 +49,22 @@ export async function enrichDish(input: string, methods: string[]): Promise<Enri
       ),
       fallbackName,
     );
-  // 模型偶爾回傳無法解析的內容，自動重試一次
-  let enrichment: Enrichment;
-  try {
-    enrichment = await call();
-  } catch {
-    enrichment = await call();
-  }
-  return classifyItems(enrichment);
+  // 模型偶爾回傳無法解析的內容、決策模型偶爾失敗，各自自動重試一次
+  const draft = await retryOnce(call);
+  return retryOnce(() => classifyItems(draft));
 }
 
-/** 由決策模型重新判斷每一項是必備、可加還是調料；失敗時沿用文字模型的分類 */
-async function classifyItems(e: Enrichment): Promise<Enrichment> {
-  const { state, questions } = classifyRequest(e.name, e);
-  if (Object.keys(questions).length === 0) return e;
+async function retryOnce<T>(fn: () => Promise<T>): Promise<T> {
   try {
-    const answers = await decide(state, questions);
-    return answers ? applyClassification(e, answers as Record<string, DecisionAnswer>) : e;
-  } catch (error) {
-    console.warn("[enrich] classify failed, keeping text model result:", error);
-    return e;
+    return await fn();
+  } catch {
+    return fn();
   }
+}
+
+/** 由決策模型判斷每一項是食材、調料還是不列，與文字模型的必備／可加合併成四個清單 */
+async function classifyItems(draft: EnrichmentDraft): Promise<Enrichment> {
+  const { state, questions } = classifyRequest(draft);
+  const answers = Object.keys(questions).length ? await decide(state, questions) : {};
+  return applyKinds(draft, answers as Record<string, DecisionAnswer>);
 }

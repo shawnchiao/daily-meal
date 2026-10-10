@@ -52,13 +52,13 @@ export async function chatJson(
   return content;
 }
 
-/** 呼叫決策模型（Jev），回傳各題的答案；沒有設定 OPENROUTER_DECISION_MODEL 時回傳 null */
+/** 呼叫決策模型（Jev），回傳各題的答案 */
 export async function decide(
   state: Record<string, unknown>,
   questions: Record<string, unknown>,
-): Promise<Record<string, unknown> | null> {
+): Promise<Record<string, unknown>> {
   const model = process.env.OPENROUTER_DECISION_MODEL;
-  if (!model) return null;
+  if (!model) throw new AiError("OPENROUTER_DECISION_MODEL 未設定");
   const data = await post({ model, state, questions }, DECISIONS_ENDPOINT, DECISIONS_TIMEOUT_MS);
   if (!data?.answers || typeof data.answers !== "object") throw new AiError("決策模型沒有回傳答案");
   return data.answers;
