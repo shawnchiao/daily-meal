@@ -52,7 +52,7 @@ export async function createDish(
   return { ok: true, id: data.id };
 }
 
-export async function updateDish(id: string, input: DishInput): Promise<Result> {
+export async function updateDish(id: string, input: DishInput, options: { clearSauces?: boolean } = {}): Promise<Result> {
   const parsed = parseInput(input);
   if (!parsed.ok) return parsed;
   const { supabase, householdId } = await getSession();
@@ -64,6 +64,11 @@ export async function updateDish(id: string, input: DishInput): Promise<Result> 
     .select("id");
   if (error || !data?.length) return { ok: false, error: "儲存失敗，請稍後再試" };
   await saveCustomMethods(householdId, parsed.data.methods);
+  // AI 重新判斷後儲存：當成全新的菜，移除所有醬料連結（不還原文字，醬料本身保留）
+  if (options.clearSauces) {
+    const { error: unlinkError } = await supabase.from("dish_sauces").delete().eq("dish_id", id);
+    if (unlinkError) return { ok: false, error: "醬料連結移除失敗，請再儲存一次" };
+  }
   refresh();
   return { ok: true };
 }

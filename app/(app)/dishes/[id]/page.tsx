@@ -10,10 +10,12 @@ import { ImagePoller } from "@/components/image-poller";
 import { NutritionFacts } from "@/components/nutrition-facts";
 import { getSession } from "@/lib/auth/session";
 import { getDish, getDishHistory } from "@/lib/dishes/queries";
+import { getDishSauces } from "@/lib/sauces/queries";
 import { PORTION_LABELS, RATING_LABELS, isStapleBase, type Nutrition, type Portion, type Rating } from "@/lib/dishes/meta";
 import { formatDate, lastEatenLabel, today } from "@/lib/dates";
 import { DishActions } from "./dish-actions";
 import { RatingPicker } from "./rating-picker";
+import { SeasoningsSection } from "./seasonings-section";
 
 export const metadata: Metadata = { title: "菜" };
 
@@ -36,7 +38,10 @@ async function DishContent({ params }: { params: Promise<{ id: string }> }) {
   const { supabase, householdId } = await getSession();
   const dish = await getDish(supabase, id);
   if (!dish) notFound();
-  const history = await getDishHistory(supabase, id);
+  const [history, { links, sauces }] = await Promise.all([
+    getDishHistory(supabase, id),
+    getDishSauces(supabase, householdId, id),
+  ]);
   const todayDate = today();
 
   return (
@@ -125,7 +130,13 @@ async function DishContent({ params }: { params: Promise<{ id: string }> }) {
       )}
 
       <ItemSection label="食材" required={dish.ingredients} optional={dish.optional_ingredients} />
-      <ItemSection label="調料" required={dish.seasonings} optional={dish.optional_seasonings} />
+      <SeasoningsSection
+        dishId={dish.id}
+        seasonings={dish.seasonings}
+        optionalSeasonings={dish.optional_seasonings}
+        links={links}
+        sauces={sauces}
+      />
 
       {dish.nutrition && (
         <section className="space-y-2">

@@ -78,6 +78,7 @@ type SeedDish = {
   ingredients?: string[];
   optional_ingredients?: string[];
   seasonings?: string[];
+  optional_seasonings?: string[];
   rating?: string;
   nutrition?: { kcal: number; protein: number; carbs: number; fat: number } | null;
 };
@@ -132,4 +133,37 @@ export async function seedMeal(
 export function daysAgo(n: number) {
   const d = new Date(Date.now() + 8 * 3600_000 - n * 86_400_000);
   return d.toISOString().slice(0, 10);
+}
+
+type SeedLists = { ingredients?: string[]; optional_ingredients?: string[]; seasonings?: string[]; optional_seasonings?: string[] };
+
+/** 建立醬料（通用版）並連到 dishId；replace 為要取代的調料文字。回傳醬料與通用版 id */
+export async function seedSauce(dishId: string, name: string, opts: SeedLists & { replace?: string; required?: boolean } = {}) {
+  const { data: id, error } = await admin.rpc("create_sauce", {
+    p_dish: dishId,
+    p_name: name,
+    p_ingredients: opts.ingredients ?? [],
+    p_optional_ingredients: opts.optional_ingredients ?? [],
+    p_seasonings: opts.seasonings ?? [],
+    p_optional_seasonings: opts.optional_seasonings ?? [],
+    p_replace: opts.replace ?? null,
+    p_required: opts.required ?? true,
+  });
+  if (error) throw error;
+  const { data } = await admin.from("sauces").select("default_version_id").eq("id", id).single();
+  return { sauceId: id as string, versionId: data!.default_version_id as string };
+}
+
+/** 從 sourceVersionId 複製出新版本，並把 dishId 改連到新版本 */
+export async function seedSauceVersion(dishId: string, sourceVersionId: string, label: string, patch: SeedLists = {}) {
+  const { data: id, error } = await admin.rpc("create_sauce_version", { p_dish: dishId, p_source: sourceVersionId, p_label: label });
+  if (error) throw error;
+  if (Object.keys(patch).length) await admin.from("sauce_versions").update(patch).eq("id", id);
+  return id as string;
+}
+
+/** 把 dishId 連到既有醬料的預設版本 */
+export async function seedLink(dishId: string, sauceId: string, replace?: string, required = true) {
+  const { error } = await admin.rpc("link_sauce", { p_dish: dishId, p_sauce: sauceId, p_replace: replace ?? null, p_required: required });
+  if (error) throw error;
 }

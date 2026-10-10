@@ -8,6 +8,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { ChipSelect } from "@/components/chip-select";
 import { IngredientInput } from "@/components/ingredient-input";
 import { RoleEditor } from "@/components/role-editor";
@@ -16,12 +25,15 @@ import { RATINGS, RATING_LABELS, type DishRoles, type Nutrition, type Rating } f
 import type { DishInput } from "@/lib/dishes/schema";
 import { createDish, enrichDishInput, updateDish } from "@/app/(app)/dishes/actions";
 import { uploadDishPhoto } from "@/lib/dishes/upload-photo";
+import { cn } from "@/lib/utils";
 
 type Props = {
   householdId: string;
   methodOptions: string[];
   initial?: DishInput;
   dishId?: string;
+  /** 這道菜連結的醬料標籤（編輯時顯示，不能在這裡修改） */
+  sauceLabels?: string[];
 };
 
 const EMPTY: DishInput = {
@@ -40,7 +52,7 @@ const EMPTY: DishInput = {
   nutrition: null,
 };
 
-export function DishForm({ householdId, methodOptions, initial, dishId }: Props) {
+export function DishForm({ householdId, methodOptions, initial, dishId, sauceLabels = [] }: Props) {
   const router = useRouter();
   const isEdit = Boolean(dishId);
   const [form, setForm] = useState<DishInput>(initial ?? EMPTY);
@@ -52,6 +64,9 @@ export function DishForm({ householdId, methodOptions, initial, dishId }: Props)
   const [enrichError, setEnrichError] = useState<string | null>(null);
   const [enriching, startEnrich] = useTransition();
   const [saving, startSave] = useTransition();
+  // 有醬料連結時，重新判斷前先確認；確認後儲存會移除所有連結
+  const [confirmRejudge, setConfirmRejudge] = useState(false);
+  const [clearSauces, setClearSauces] = useState(false);
 
   const set = <K extends keyof DishInput>(key: K, value: DishInput[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
@@ -62,6 +77,11 @@ export function DishForm({ householdId, methodOptions, initial, dishId }: Props)
     if (!options.includes(m)) setOptions((o) => [...o, m]);
     if (!form.methods.includes(m)) set("methods", [...form.methods, m]);
     setCustomMethod("");
+  }
+
+  function requestEnrich() {
+    if (isEdit && sauceLabels.length > 0 && !clearSauces) return setConfirmRejudge(true);
+    runEnrich();
   }
 
   function runEnrich() {
@@ -125,7 +145,7 @@ export function DishForm({ householdId, methodOptions, initial, dishId }: Props)
   function save() {
     startSave(async () => {
       if (isEdit) {
-        const result = await updateDish(dishId!, form);
+        const result = await updateDish(dishId!, form, { clearSauces });
         if (!result.ok) return void toast.error(result.error);
         toast.success("已儲存");
         router.push(`/dishes/${dishId}`);
@@ -170,7 +190,7 @@ export function DishForm({ householdId, methodOptions, initial, dishId }: Props)
             type="button"
             variant="secondary"
             className="h-10 shrink-0"
-            onClick={runEnrich}
+            onClick={requestEnrich}
             disabled={!canEnrich || enriching}
           >
             <Sparkles />
@@ -270,6 +290,26 @@ export function DishForm({ householdId, methodOptions, initial, dishId }: Props)
             setForm((f) => ({ ...f, seasonings: required, optional_seasonings: optional }))
           }
         />
+        {sauceLabels.length > 0 && (
+          <div className="space-y-1" aria-label="醬料">
+            <ul className="flex flex-wrap gap-1.5">
+              {sauceLabels.map((label) => (
+                <li
+                  key={label}
+                  className={cn(
+                    "rounded-full border border-primary/30 bg-primary/5 px-2.5 py-1 text-sm",
+                    clearSauces && "text-muted-foreground line-through",
+                  )}
+                >
+                  {label}
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs text-muted-foreground">
+              {clearSauces ? "儲存後會移除這些醬料連結" : "醬料在菜的頁面管理"}
+            </p>
+          </div>
+        )}
       </div>
 
       <div className="space-y-2">
@@ -314,6 +354,29 @@ export function DishForm({ householdId, methodOptions, initial, dishId }: Props)
           {saving ? "儲存中…" : "儲存"}
         </Button>
       </div>
+      <AlertDialog open={confirmRejudge} onOpenChange={setConfirmRejudge}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>AI 重新判斷</AlertDialogTitle>
+            <AlertDialogDescription>
+              這道菜有特製醬料：{sauceLabels.join("、")}。重新判斷會當成一道全新的菜，儲存後這些醬料連結會移除（醬料本身會保留）。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <Button
+              type="button"
+              onClick={() => {
+                setConfirmRejudge(false);
+                setClearSauces(true);
+                runEnrich();
+              }}
+            >
+              重新判斷
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </form>
   );
 }

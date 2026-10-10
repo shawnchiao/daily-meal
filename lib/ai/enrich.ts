@@ -54,7 +54,7 @@ export async function enrichDish(input: string, methods: string[]): Promise<Enri
   return retryOnce(() => classifyItems(draft));
 }
 
-async function retryOnce<T>(fn: () => Promise<T>): Promise<T> {
+export async function retryOnce<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } catch {
@@ -63,7 +63,7 @@ async function retryOnce<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /** 由決策模型判斷每一項是食材、調料還是不列，與文字模型的必備／可加合併成四個清單 */
-async function classifyItems(draft: EnrichmentDraft): Promise<Enrichment> {
+export async function classifyItems(draft: EnrichmentDraft): Promise<Enrichment> {
   const { state, questions } = classifyRequest(draft);
   const answers = Object.keys(questions).length ? await decide(state, questions) : {};
   return applyKinds(draft, answers as Record<string, DecisionAnswer>);

@@ -43,6 +43,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"dish_sauces": {
+                  Row: {
+                    "created_at": string,"dish_id": string,"item_name": string,"required": boolean,"sauce_id": string,"version_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"dish_id": string,"item_name": string,"required": boolean,"sauce_id": string,"version_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"dish_id"?: string,"item_name"?: string,"required"?: boolean,"sauce_id"?: string,"version_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "dish_sauces_dish_id_fkey"
+      columns: ["dish_id"]
+isOneToOne: false
+      referencedRelation: "dishes"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "dish_sauces_sauce_id_fkey"
+      columns: ["sauce_id"]
+isOneToOne: false
+      referencedRelation: "sauces"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "dish_sauces_version_id_sauce_id_fkey"
+      columns: ["version_id","sauce_id"]
+isOneToOne: false
+      referencedRelation: "sauce_versions"
+      referencedColumns: ["id","sauce_id"]
+    }
+                  ]
                 },"dishes": {
                   Row: {
                     "created_at": string,"deleted_at": string | null,"household_id": string,"id": string,"image_path": string | null,"image_requested_at": string | null,"image_source": string | null,"image_status": string,"ingredients": (string)[],"is_quick": boolean,"is_soup": boolean,"is_staple": boolean,"methods": (string)[],"name": string,"nutrition": Json | null,"optional_ingredients": (string)[],"optional_seasonings": (string)[],"protein": number,"rating": string,"seasonings": (string)[],"updated_at": string,"veg": number
@@ -143,6 +175,52 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"sauce_versions": {
+                  Row: {
+                    "created_at": string,"id": string,"ingredients": (string)[],"label": string,"notes": string | null,"optional_ingredients": (string)[],"optional_seasonings": (string)[],"sauce_id": string,"seasonings": (string)[]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"ingredients"?: (string)[],"label": string,"notes"?: string | null,"optional_ingredients"?: (string)[],"optional_seasonings"?: (string)[],"sauce_id": string,"seasonings"?: (string)[]
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"ingredients"?: (string)[],"label"?: string,"notes"?: string | null,"optional_ingredients"?: (string)[],"optional_seasonings"?: (string)[],"sauce_id"?: string,"seasonings"?: (string)[]
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "sauce_versions_sauce_id_fkey"
+      columns: ["sauce_id"]
+isOneToOne: false
+      referencedRelation: "sauces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"sauces": {
+                  Row: {
+                    "created_at": string,"default_version_id": string,"household_id": string,"id": string,"name": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"default_version_id": string,"household_id": string,"id"?: string,"name": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"default_version_id"?: string,"household_id"?: string,"id"?: string,"name"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "sauces_default_version_fk"
+      columns: ["default_version_id"]
+isOneToOne: false
+      referencedRelation: "sauce_versions"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sauces_household_id_fkey"
+      columns: ["household_id"]
+isOneToOne: false
+      referencedRelation: "households"
+      referencedColumns: ["id"]
+    }
+                  ]
                 }
           }
           Views: {
@@ -166,6 +244,18 @@ isOneToOne: false
             "create_household":
 { Args: { "household_name"?: string }; Returns: string
                            },
+"create_sauce":
+{ Args: { "p_dish": string,"p_ingredients": (string)[],"p_name": string,"p_optional_ingredients": (string)[],"p_optional_seasonings": (string)[],"p_replace"?: string,"p_required"?: boolean,"p_seasonings": (string)[] }; Returns: string
+                           },
+"create_sauce_version":
+{ Args: { "p_dish": string,"p_label": string,"p_source": string }; Returns: string
+                           },
+"delete_sauce":
+{ Args: { "p_sauce": string }; Returns: undefined
+                           },
+"delete_sauce_version":
+{ Args: { "p_version": string }; Returns: number
+                           },
 "generate_invite_code":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
@@ -177,6 +267,15 @@ isOneToOne: false
                            },
 "join_household":
 { Args: { "code": string }; Returns: string
+                           },
+"link_sauce":
+{ Args: { "p_dish": string,"p_replace"?: string,"p_required"?: boolean,"p_sauce": string }; Returns: undefined
+                           },
+"rename_sauce":
+{ Args: { "p_name": string,"p_sauce": string }; Returns: undefined
+                           },
+"unlink_sauce":
+{ Args: { "p_dish": string,"p_sauce": string }; Returns: undefined
                            }
           }
           Enums: {

@@ -4,9 +4,9 @@
 
 ## 1. 資料表、RLS 與資料庫函式
 
-- [ ] 1.1 撰寫 migration：建立 `sauces`、`sauce_versions`（四個清單＋備註）、`dish_sauces`（含 `required`、`item_name`、`(version_id, sauce_id)` 複合外鍵、`primary key (dish_id, sauce_id)`），加上 deferrable 的 `default_version_id`、`lower(btrim(name))` 唯一約束與家庭範圍的 RLS；驗證 `supabase db reset` 成功
-- [ ] 1.2 在同一個 migration 加入 `link_sauce`、`unlink_sauce`、`create_sauce`、`create_sauce_version`、`delete_sauce_version`、`delete_sauce`、`rename_sauce`（`security invoker`），重新產生 `lib/supabase/database.types.ts`；驗證 `tsc --noEmit` 通過
-- [ ] 1.3 在 `tests/db` 新增醬料測試，驗證 `npm run test:db` 通過。涵蓋：
+- [x] 1.1 撰寫 migration：建立 `sauces`、`sauce_versions`（四個清單＋備註）、`dish_sauces`（含 `required`、`item_name`、`(version_id, sauce_id)` 複合外鍵、`primary key (dish_id, sauce_id)`），加上 deferrable 的 `default_version_id`、`lower(btrim(name))` 唯一約束與家庭範圍的 RLS；驗證 `supabase db reset` 成功
+- [x] 1.2 在同一個 migration 加入 `link_sauce`、`unlink_sauce`、`create_sauce`、`create_sauce_version`、`delete_sauce_version`、`delete_sauce`、`rename_sauce`（`security invoker`），重新產生 `lib/supabase/database.types.ts`；驗證 `tsc --noEmit` 通過
+- [x] 1.3 在 `tests/db` 新增醬料測試，驗證 `npm run test:db` 通過。涵蓋：
   - 其他家庭讀不到醬料與版本，也不能把菜連到其他家庭的版本
   - 版本與醬料不符的連結被拒絕；同名醬料（含空白與大小寫差異）被拒絕
   - `link_sauce` 取代必備或可加調料文字時，移除該文字並承接它的必備或可加；不取代時用傳入的值
@@ -19,9 +19,9 @@
 
 ## 2. 查詢、顯示用的純函式與 server actions
 
-- [ ] 2.1 新增醬料的 zod schema（名稱 trim、1～40 字、版本名稱、四個清單沿用菜的 tag schema 與 `splitDishItems`、備註長度上限）與 `sauceLabel()`；驗證單元測試涵蓋：空白或過長名稱、四個清單去重，以及標籤的四種組合（名稱同或不同 × 通用版或其他版本）
-- [ ] 2.2 新增 `getDishSauces(dishId)`：回傳這道菜的連結（醬料、版本、`required`、`item_name`）、各醬料所有版本，以及家庭中其他醬料（依名稱排序）與各醬料「未刪除菜」的使用數；驗證 db 測試確認軟刪除的菜不計入使用數
-- [ ] 2.3 新增 `sauce-actions.ts`，皆經 `getSession()` 驗證；驗證 `tsc --noEmit` 與 lint 通過，行為由後續群組的 Playwright 測試涵蓋。包含：
+- [x] 2.1 新增醬料的 zod schema（名稱 trim、1～40 字、版本名稱、四個清單沿用菜的 tag schema 與 `splitDishItems`、備註長度上限）與 `sauceLabel()`；驗證單元測試涵蓋：空白或過長名稱、四個清單去重，以及標籤的四種組合（名稱同或不同 × 通用版或其他版本）
+- [x] 2.2 新增 `getDishSauces(dishId)`：回傳這道菜的連結（醬料、版本、`required`、`item_name`）、各醬料所有版本，以及家庭中其他醬料（依名稱排序）與各醬料「未刪除菜」的使用數；驗證 db 測試確認軟刪除的菜不計入使用數
+- [x] 2.3 新增 `sauce-actions.ts`，皆經 `getSession()` 驗證；驗證 `tsc --noEmit` 與 lint 通過，行為由後續群組的 Playwright 測試涵蓋。包含：
   - 加入既有醬料（`link_sauce`）、移除連結（`unlink_sauce`）
   - 換版本、換成其他醬料（已連同一份醬料時回傳錯誤）、切換必備／可加
   - 改名（`rename_sauce`）、編輯版本、設為預設
@@ -29,13 +29,13 @@
 
 ## 3. AI 產生通用版
 
-- [ ] 3.1 新增醬料用的 prompt 與只含兩個項目清單的 schema，沿用 `parseEnrichment` 的草稿解析與 Jev 的 `classifyRequest`、`applyKinds` 得到四個清單；mock 依名稱回傳固定內容。驗證單元測試涵蓋：解析只取兩個項目清單、mock 對「黑胡椒汁」回傳固定的四個清單、`[fail]` 時丟錯
-- [ ] 3.2 新增「新增醬料」server action：先跑 AI（各階段失敗重試一次），再呼叫 `create_sauce`；AI 失敗時以空白通用版建立並回傳 `aiFailed`；同名醬料時回傳既有醬料讓介面改為選用。驗證 db 或整合測試確認 AI 失敗時仍建立醬料並連結
-- [ ] 3.3 以真的 OpenRouter 對 3 份醬料（黑胡椒汁、莎莎醬、和風醬）產生通用版，確認四個清單合理、不含份量、沒有水與一般食用油，必要時調整 prompt，並把結果記在 README 的模型選擇段落
+- [x] 3.1 新增醬料用的 prompt 與只含兩個項目清單的 schema，沿用 `parseEnrichment` 的草稿解析與 Jev 的 `classifyRequest`、`applyKinds` 得到四個清單；mock 依名稱回傳固定內容。驗證單元測試涵蓋：解析只取兩個項目清單、mock 對「黑胡椒汁」回傳固定的四個清單、`[fail]` 時丟錯
+- [x] 3.2 新增「新增醬料」server action：先跑 AI（各階段失敗重試一次），再呼叫 `create_sauce`；AI 失敗時以空白通用版建立並回傳 `aiFailed`；同名醬料時回傳既有醬料讓介面改為選用。驗證 db 或整合測試確認 AI 失敗時仍建立醬料並連結
+- [x] 3.3 以真的 OpenRouter 對 3 份醬料（黑胡椒汁、莎莎醬、和風醬）產生通用版，確認四個清單合理、不含份量、沒有水與一般食用油，必要時調整 prompt，並把結果記在 README 的模型選擇段落
 
 ## 4. 詳細頁的調料區與醬料內容
 
-- [ ] 4.1 `ItemSection` 接受醬料項目，依 `required` 顯示在必備或「可加：」的位置，以 `sauceLabel` 呈現可點擊的 chip；調料區下方列出每份醬料目前版本的四個清單與備註，最後是「加入醬料」。驗證 Playwright 測試：
+- [x] 4.1 `ItemSection` 接受醬料項目，依 `required` 顯示在必備或「可加：」的位置，以 `sauceLabel` 呈現可點擊的 chip；調料區下方列出每份醬料目前版本的四個清單與備註，最後是「加入醬料」。驗證 Playwright 測試：
   - 涼拌沙拉的「沙拉醬 → 和風醬 · 我家版」出現在必備調料，下方顯示我家版內容
   - 莎莎醬炒飯連到莎莎醬通用版時只顯示「莎莎醬」
   - 可加的醬料顯示在「可加：」那一行
@@ -43,38 +43,38 @@
 
 ## 5. 醬料選單：加入、切換與移除
 
-- [ ] 5.1 「加入醬料」兩個步驟：選擇醬料，再選取代哪一項調料（預先選同名）或不取代並選必備或可加。驗證 Playwright 測試：
+- [x] 5.1 「加入醬料」兩個步驟：選擇醬料，再選取代哪一項調料（預先選同名）或不取代並選必備或可加。驗證 Playwright 測試：
   - 莎莎醬炒飯加入「莎莎醬」時預先選好同名調料，確認後必備調料的文字消失、改為醬料
   - 涼拌沙拉加入「和風醬」並選擇取代「沙拉醬」後顯示「沙拉醬 → 和風醬」
   - 不取代並選可加時，多出一項可加的醬料
-- [ ] 5.2 `SauceDrawer` 主畫面：版本清單（預設標記、點一下立即切換）、必備或可加切換、換成其他醬料、移除連結，使用 `useOptimistic`，失敗時 toast 並還原。驗證 Playwright 測試：
+- [x] 5.2 `SauceDrawer` 主畫面：版本清單（預設標記、點一下立即切換）、必備或可加切換、換成其他醬料、移除連結，使用 `useOptimistic`，失敗時 toast 並還原。驗證 Playwright 測試：
   - 點「我家版」後選單關閉、頁面顯示我家版，重新整理後仍是我家版
   - 換成凱薩醬後顯示「沙拉醬 → 凱薩醬」且仍是必備
   - 切換為可加後移到「可加：」那一行
   - 移除後調料重新出現「沙拉醬」文字，且在另一道菜的「加入醬料」清單中仍可選到和風醬
-- [ ] 5.3 加入醬料清單只列這道菜還沒連的醬料，選用後連到該醬料目前的預設版本。驗證 Playwright 測試：把預設改成我家版後，新加入黑胡椒汁的菜連到我家版，原本連通用版的菜維持通用版
+- [x] 5.3 加入醬料清單只列這道菜還沒連的醬料，選用後連到該醬料目前的預設版本。驗證 Playwright 測試：把預設改成我家版後，新加入黑胡椒汁的菜連到我家版，原本連通用版的菜維持通用版
 
 ## 6. 醬料選單：建立與編輯
 
-- [ ] 6.1 新增醬料：輸入名稱，同名時改為「選用這份」，接著選擇取代哪一項，送出後建立並連結，AI 失敗時提示手動填寫。驗證 Playwright 測試（mock）：
+- [x] 6.1 新增醬料：輸入名稱，同名時改為「選用這份」，接著選擇取代哪一項，送出後建立並連結，AI 失敗時提示手動填寫。驗證 Playwright 測試（mock）：
   - 在黑胡椒豬排新增「黑胡椒汁」並取代同名調料後，顯示通用版的 mock 內容
   - 名稱含 `[fail]` 時仍建立空白通用版並看到提示
   - 輸入已存在的名稱時不會建立重複的醬料
-- [ ] 6.2 新增版本子畫面：版本名稱＋從哪個版本複製（預設為目前版本），不呼叫 AI，建立後這道菜改連到新版本。驗證 Playwright 測試：從通用版建立「阿基師版」後內容相同，頁面顯示「黑胡椒汁 · 阿基師版」；接著在阿基師版加入必備調料「奶油」，通用版的內容不變
-- [ ] 6.3 編輯版本子畫面（版本名稱、四個清單、備註）、醬料改名與設為預設。驗證 Playwright 測試：
+- [x] 6.2 新增版本子畫面：版本名稱＋從哪個版本複製（預設為目前版本），不呼叫 AI，建立後這道菜改連到新版本。驗證 Playwright 測試：從通用版建立「阿基師版」後內容相同，頁面顯示「黑胡椒汁 · 阿基師版」；接著在阿基師版加入必備調料「奶油」，通用版的內容不變
+- [x] 6.3 編輯版本子畫面（版本名稱、四個清單、備註）、醬料改名與設為預設。驗證 Playwright 測試：
   - 兩道菜共用我家版時，修改我家版後兩道菜都顯示新內容
   - 同名連結的黑胡椒汁改名為「黑胡椒醬」後，菜只顯示「黑胡椒醬」，沒有箭頭
   - 「沙拉醬 → 和風醬」的和風醬改名為「日式和風醬」後，顯示「沙拉醬 → 日式和風醬」
 
 ## 7. 刪除
 
-- [ ] 7.1 刪除版本：預設版本不提供刪除並說明原因，非預設版本以 AlertDialog 確認，刪除後 toast「N 道菜已改用〇〇版」。驗證 Playwright 測試：兩道菜連到阿基師版時刪除阿基師版，兩道菜改顯示通用版並看到提示
-- [ ] 7.2 刪除醬料：AlertDialog 顯示「還有 N 道菜在用」（不含已刪除的菜），確認後各菜的調料還原為類別名稱的文字，取消時不變。驗證 Playwright 測試：刪除被兩道菜使用的黑胡椒汁，確認對話框顯示 2 道，確認後兩道菜改顯示「黑胡椒汁」文字；取消時醬料仍在
+- [x] 7.1 刪除版本：預設版本不提供刪除並說明原因，非預設版本以 AlertDialog 確認，刪除後 toast「N 道菜已改用〇〇版」。驗證 Playwright 測試：兩道菜連到阿基師版時刪除阿基師版，兩道菜改顯示通用版並看到提示
+- [x] 7.2 刪除醬料：AlertDialog 顯示「還有 N 道菜在用」（不含已刪除的菜），確認後各菜的調料還原為類別名稱的文字，取消時不變。驗證 Playwright 測試：刪除被兩道菜使用的黑胡椒汁，確認對話框顯示 2 道，確認後兩道菜改顯示「黑胡椒汁」文字；取消時醬料仍在
 
 ## 8. 編輯頁與 AI 重新判斷
 
-- [ ] 8.1 編輯頁在調料輸入下方以唯讀 chip 列出連結的醬料並註明「在菜的頁面管理」，表單送出的清單不含醬料。驗證 Playwright 測試：有醬料的菜在編輯頁看到唯讀的醬料，儲存其他修改後連結不變
-- [ ] 8.2 有醬料連結時，「AI 重新判斷」先以 AlertDialog 列出連結。確認後才呼叫 AI，並把醬料 chip 標示為「儲存後移除」；`updateDish` 收到 `clearSauces` 時刪除這道菜所有連結、不還原文字。驗證 Playwright 測試（mock）：
+- [x] 8.1 編輯頁在調料輸入下方以唯讀 chip 列出連結的醬料並註明「在菜的頁面管理」，表單送出的清單不含醬料。驗證 Playwright 測試：有醬料的菜在編輯頁看到唯讀的醬料，儲存其他修改後連結不變
+- [x] 8.2 有醬料連結時，「AI 重新判斷」先以 AlertDialog 列出連結。確認後才呼叫 AI，並把醬料 chip 標示為「儲存後移除」；`updateDish` 收到 `clearSauces` 時刪除這道菜所有連結、不還原文字。驗證 Playwright 測試（mock）：
   - 取消時不呼叫 AI、表單不變
   - 確認後不儲存就離開，連結仍在
   - 確認並儲存後連結被移除，和風醬仍可在其他菜選到
@@ -82,4 +82,4 @@
 
 ## 9. 整合檢查
 
-- [ ] 9.1 跑完整的 `vitest`、db 測試與 Playwright（AI mock），並確認推薦、用餐紀錄、菜單列表、搜尋與匯入的既有測試不受影響（醬料不出現在這些地方）
+- [x] 9.1 跑完整的 `vitest`、db 測試與 Playwright（AI mock），並確認推薦、用餐紀錄、菜單列表、搜尋與匯入的既有測試不受影響（醬料不出現在這些地方）

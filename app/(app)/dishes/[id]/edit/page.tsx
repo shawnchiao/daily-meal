@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { DishForm } from "@/components/dish-form";
 import { getSession } from "@/lib/auth/session";
 import { getDish, listMethods } from "@/lib/dishes/queries";
+import { getDishSauces } from "@/lib/sauces/queries";
 import type { Nutrition, Rating } from "@/lib/dishes/meta";
 
 export const metadata: Metadata = { title: "編輯菜" };
@@ -24,7 +25,11 @@ export default function EditDishPage({ params }: PageProps<"/dishes/[id]/edit">)
 async function EditContent({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { supabase, householdId } = await getSession();
-  const [dish, methods] = await Promise.all([getDish(supabase, id), listMethods(supabase, householdId)]);
+  const [dish, methods, { links }] = await Promise.all([
+    getDish(supabase, id),
+    listMethods(supabase, householdId),
+    getDishSauces(supabase, householdId, id),
+  ]);
   if (!dish) notFound();
   return (
     <>
@@ -37,6 +42,7 @@ async function EditContent({ params }: { params: Promise<{ id: string }> }) {
         householdId={householdId}
         methodOptions={methods}
         dishId={dish.id}
+        sauceLabels={links.map((l) => l.label)}
         initial={{
           name: dish.name,
           protein: dish.protein,
