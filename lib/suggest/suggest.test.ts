@@ -8,8 +8,12 @@ import {
   candidatePool,
   dishWeight,
   freshPool,
+  baseOptions,
   missingNutrients,
+  pickerOptions,
+  pickInCombo,
   replaceInCombo,
+  setBase,
   suggestCombos,
   type SuggestDish,
 } from "./suggest";
@@ -329,3 +333,132 @@ describe("器具衝突", () => {
     }
   });
 });
+
+describe("主食基底的選擇", () => {
+  const brown = () => dish({ name: "糙米飯", is_staple: true });
+  const pork = () => dish({ name: "紅燒肉", protein: 1 });
+  const cabbage = () => dish({ name: "炒高麗菜", veg: 1 });
+
+  it("指定糙米飯後換單道菜仍是糙米飯；none 不加；組合中有可當主食的菜時不加；指定的 id 不存在時退回自動", () => {
+    const white = rice();
+    const br = brown();
+    const p = pork();
+    const c1 = cabbage();
+    const c2 = dish({ name: "燙青菜", veg: 1 });
+    const dishes = [p, c1, c2, white, br];
+    const [combo] = suggestCombos(dishes, TODAY, seededRng(1), 2, 1);
+    expect(combo.baseChoice).toBe("auto");
+
+    const chosen = setBase(combo, { id: br.id }, dishes, seededRng(2));
+    expect(chosen.base?.id).toBe(br.id);
+    const vegIndex = chosen.dishes.findIndex((d) => d.veg > 0);
+    const replaced = replaceInCombo(chosen, vegIndex, dishes, TODAY, seededRng(3))!;
+    expect(replaced.base?.id).toBe(br.id);
+    expect(replaced.baseChoice).toEqual({ id: br.id });
+
+    expect(setBase(combo, "none", dishes, seededRng(4)).base).toBeNull();
+
+    const friedRice = dish({ name: "炒飯", is_staple: true, protein: 1 });
+    const withStaple = pickInCombo(chosen, chosen.dishes.findIndex((d) => d.protein > 0), friedRice, [...dishes, friedRice], seededRng(5));
+    expect(withStaple.base).toBeNull();
+
+    const missing = setBase(combo, { id: "nope" }, dishes, seededRng(6));
+    expect([white.id, br.id]).toContain(missing.base?.id);
+  });
+
+  it("baseOptions：排除不再做，依評分再依名稱排序", () => {
+    const a = dish({ name: "白飯", is_staple: true });
+    const b = dish({ name: "糙米飯", is_staple: true, rating: "love" });
+    const c = dish({ name: "麵包", is_staple: true, rating: "never" });
+    const fried = dish({ name: "炒飯", is_staple: true, protein: 1 });
+    expect(baseOptions([a, b, c, fried, pork()]).map((d) => d.name)).toEqual(["糙米飯", "白飯"]);
+  });
+});
+
+describe("手動選菜", () => {
+  it("手動換上第二道湯成功，totals、shortfall 與衝突重新計算", () => {
+    const tonjiru = dish({ name: "豚汁", protein: 0.5, veg: 0.5, is_soup: true, methods: ["炒鍋"] });
+    const pork = dish({ name: "紅燒肉", protein: 1, methods: ["炒鍋"] });
+    const cabbage = dish({ name: "炒高麗菜", veg: 1, methods: ["電鍋"] });
+    const clam = dish({ name: "蛤蜊湯", protein: 0.5, is_soup: true, methods: ["炒鍋"] });
+    const dishes = [tonjiru, pork, cabbage, clam, rice()];
+    const combo = { ...suggestCombos(dishes, TODAY, seededRng(1), 2, 1)[0] };
+    const base = pickInCombo(pickInCombo(combo, 0, tonjiru, dishes, seededRng(2)), 1, cabbage, dishes, seededRng(3));
+    const next = pickInCombo(base, 1, clam, dishes, seededRng(4));
+    expect(next.dishes.map((d) => d.name)).toEqual(["豚汁", "蛤蜊湯"]);
+    expect(next.totals).toEqual({ protein: 1, veg: 0.5 });
+    expect(next.shortfall).toEqual({ protein: 0, veg: 0.5 });
+    expect(next.passes).toBe(false);
+    expect(next.conflict).toEqual({ equipment: "炒鍋" });
+  });
+
+  it("換掉炒飯、換上不可當主食的菜時自動加主食基底", () => {
+    const friedRice = dish({ name: "炒飯", is_staple: true, protein: 1 });
+    const salad = dish({ name: "涼拌沙拉", veg: 1 });
+    const pork = dish({ name: "紅燒肉", protein: 1 });
+    const white = rice();
+    const dishes = [friedRice, salad, pork, white];
+    const combo = suggestCombos([friedRice, salad, white], TODAY, seededRng(8), 2, 1)[0];
+    expect(combo.base).toBeNull();
+    const next = pickInCombo(combo, combo.dishes.findIndex((d) => d.id === friedRice.id), pork, dishes, seededRng(9));
+    expect(next.base?.id).toBe(white.id);
+  });
+});
+
+describe("pickerOptions", () => {
+  const pork = dish({ name: "紅燒肉", protein: 1, methods: ["炒鍋"] });
+  const cabbage = dish({ name: "炒高麗菜", veg: 1, methods: ["炒鍋", "電鍋"] });
+  const tofu = dish({ name: "滷豆腐", protein: 1, rating: "love", lastEaten: ago(30), methods: ["炒鍋"] });
+  const chicken = dish({ name: "三杯雞", protein: 1, rating: "ok", lastEaten: ago(5) });
+  const greens = dish({ name: "燙青菜", veg: 1 });
+  const tonjiru = dish({ name: "豚汁", protein: 0.5, veg: 0.5, is_soup: true });
+  const clam = dish({ name: "蛤蜊湯", protein: 0.5, is_soup: true });
+  const friedRice = dish({ name: "炒飯", is_staple: true, protein: 1 });
+  const noodles = dish({ name: "牛肉麵", is_staple: true, protein: 1, veg: 0.5 });
+  const never = dish({ name: "苦瓜", veg: 1, rating: "never" });
+  const white = rice();
+  const all = [pork, cabbage, tofu, chicken, greens, tonjiru, clam, friedRice, noodles, never, white];
+  const comboOf = (...dishes: SuggestDish[]) => setBase(suggestCombos(dishes, TODAY, seededRng(1), dishes.length, 1)[0], "auto", all, seededRng(1));
+  const make = (...ds: SuggestDish[]) => pickInCombo(pickInCombo(comboOf(pork, cabbage), 0, ds[0], all, seededRng(2)), 1, ds[1], all, seededRng(3));
+  const notesOf = (opts: ReturnType<typeof pickerOptions>, name: string) =>
+    opts.groups.flatMap((g) => g.items).find((i) => i.dish.name === name)?.notes;
+  const namesIn = (opts: ReturnType<typeof pickerOptions>) => opts.groups.flatMap((g) => g.items.map((i) => i.dish.name));
+
+  it("五組固定順序、預設停在被換掉那道菜的組別，排除組合中的菜、不再做與主食基底", () => {
+    const combo = make(pork, cabbage);
+    const opts = pickerOptions(combo, 0, all, TODAY);
+    expect(opts.defaultGroup).toBe("protein");
+    expect(opts.groups.map((g) => g.group)).toEqual(["protein", "veg", "soup", "staple", "other"]);
+    const names = namesIn(opts);
+    for (const excluded of ["紅燒肉", "炒高麗菜", "苦瓜", "白飯"]) expect(names).not.toContain(excluded);
+    expect(opts.groups.find((g) => g.group === "staple")!.items.map((i) => i.dish.name).sort()).toEqual(["牛肉麵", "炒飯"].sort());
+  });
+
+  it("各組依推薦權重排序", () => {
+    const opts = pickerOptions(make(pork, cabbage), 1, all, TODAY);
+    const protein = opts.groups.find((g) => g.group === "protein")!.items.map((i) => i.dish.name);
+    expect(protein.indexOf("滷豆腐")).toBeLessThan(protein.indexOf("三杯雞"));
+  });
+
+  it("附註：換上後蔬菜不夠、已經有湯了、已經有主食了、器具要輪流用", () => {
+    // 紅燒肉＋炒高麗菜，換掉炒高麗菜
+    const opts = pickerOptions(make(pork, cabbage), 1, all, TODAY);
+    expect(notesOf(opts, "三杯雞")).toEqual(["換上後蔬菜不夠"]);
+    expect(notesOf(opts, "燙青菜")).toEqual([]);
+    expect(notesOf(opts, "滷豆腐")).toEqual(["換上後蔬菜不夠", "炒鍋要輪流用"]);
+
+    // 豚汁＋炒飯，換掉其中一道
+    const soupStaple = make(tonjiru, friedRice);
+    expect(notesOf(pickerOptions(soupStaple, 1, all, TODAY), "蛤蜊湯")).toContain("已經有湯了");
+    expect(notesOf(pickerOptions(soupStaple, 0, all, TODAY), "牛肉麵")).toContain("已經有主食了");
+  });
+
+  it("原本就不足時不附註份量；選 1 道時不附註份量", () => {
+    // 紅燒肉＋三杯雞：蔬菜原本就不足
+    const opts = pickerOptions(make(pork, chicken), 1, all, TODAY);
+    expect(notesOf(opts, "滷豆腐")).not.toContain("換上後蔬菜不夠");
+    const single = pickInCombo(comboOf(cabbage), 0, cabbage, all, seededRng(4));
+    expect(notesOf(pickerOptions(single, 0, all, TODAY), "紅燒肉")).toEqual([]);
+  });
+});
+

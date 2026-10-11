@@ -7,21 +7,25 @@ import { AlertTriangle, RefreshCw, Shuffle, Store } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DishImage } from "@/components/dish-image";
-import { GROUP_LABELS, PORTION_LABELS, primaryGroup, type Portion } from "@/lib/dishes/meta";
 import type { ImageState } from "@/lib/dishes/queries";
 import type { Meal } from "@/lib/meals/queries";
-import { lastEatenLabel } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import {
   DEFAULT_DISH_COUNT,
   DISH_COUNTS,
+  baseOptions,
   missingNutrients,
+  pickInCombo,
+  pickerOptions,
   replaceInCombo,
+  setBase,
   suggestCombos,
+  type BaseChoice,
   type Combo,
   type SuggestDish,
 } from "@/lib/suggest/suggest";
 import { saveMeal } from "@/lib/meals/actions";
+import { BasePicker, DishPicker, dishSubtitle } from "./dish-picker";
 
 export type TonightDish = SuggestDish & { imageUrl: string | null; imageState: ImageState };
 
@@ -51,13 +55,6 @@ function shortfallText(c: Combo) {
     .join("、");
 }
 
-function dishSubtitle(d: SuggestDish, today: string) {
-  const parts: string[] = [];
-  if (d.protein > 0) parts.push(`蛋白質${PORTION_LABELS[d.protein as Portion]}`);
-  if (d.veg > 0) parts.push(`蔬菜${PORTION_LABELS[d.veg as Portion]}`);
-  if (parts.length === 0) parts.push(GROUP_LABELS[primaryGroup(d)]);
-  return `${parts.join("・")}・${lastEatenLabel(d.lastEaten, today)}`;
-}
 
 export function Tonight({ today, dishes, initialCombos, todayMeal }: Props) {
   const router = useRouter();
@@ -65,6 +62,9 @@ export function Tonight({ today, dishes, initialCombos, todayMeal }: Props) {
   const [combos, setCombos] = useState(initialCombos);
   const [browsing, setBrowsing] = useState(false);
   const [pending, startTransition] = useTransition();
+  // 換菜選單：哪一組的第幾道；主食選單：哪一組
+  const [picking, setPicking] = useState<{ combo: number; dish: number } | null>(null);
+  const [pickingBase, setPickingBase] = useState<number | null>(null);
   const byId = new Map(dishes.map((d) => [d.id, d]));
   const missing = missingNutrients(dishes, count);
 
@@ -85,11 +85,29 @@ export function Tonight({ today, dishes, initialCombos, todayMeal }: Props) {
     toast.info("沒有其他組合了，多加幾道菜會更有變化");
   }
 
-  function swap(index: number, dishIndex: number) {
+  const updateCombo = (index: number, next: Combo<TonightDish>) => setCombos((cs) => cs.map((c, i) => (i === index ? next : c)));
+
+  /** 隨機換一道；沒有可換的菜時選單保持開著讓使用者手動選 */
+  function swapRandom(index: number, dishIndex: number) {
     const next = replaceInCombo(combos[index], dishIndex, dishes, today, Math.random);
     if (!next) return void toast.info("沒有其他菜可以換了");
-    setCombos((cs) => cs.map((c, i) => (i === index ? next : c)));
+    updateCombo(index, next);
+    setPicking(null);
   }
+
+  function pick(index: number, dishIndex: number, dish: TonightDish) {
+    updateCombo(index, pickInCombo(combos[index], dishIndex, dish, dishes, Math.random));
+    setPicking(null);
+  }
+
+  function chooseBase(index: number, choice: BaseChoice) {
+    updateCombo(index, setBase(combos[index], choice, dishes, Math.random));
+    setPickingBase(null);
+  }
+
+  const pickerCombo = picking ? combos[picking.combo] : null;
+  const picker = picking && pickerCombo ? pickerOptions(pickerCombo, picking.dish, dishes, today) : null;
+  const baseCombo = pickingBase !== null ? combos[pickingBase] : null;
 
   function choose(combo: Combo) {
     const ids = [...combo.dishes.map((d) => d.id), ...(combo.base ? [combo.base.id] : [])];
@@ -231,7 +249,7 @@ export function Tonight({ today, dishes, initialCombos, todayMeal }: Props) {
                       variant="ghost"
                       size="icon"
                       aria-label={`換掉 ${dish.name}`}
-                      onClick={() => swap(index, dishIndex)}
+                      onClick={() => setPicking({ combo: index, dish: dishIndex })}
                       disabled={pending}
                     >
                       <RefreshCw className="text-muted-foreground" />
@@ -239,16 +257,37 @@ export function Tonight({ today, dishes, initialCombos, todayMeal }: Props) {
                   </li>
                 ))}
                 {combo.base && (
-                  <li aria-label="自動加入的主食" className="flex items-center gap-3 bg-muted/30 px-2.5 py-1.5">
-                    <DishImage
-                      name={combo.base.name}
-                      roles={combo.base}
-                      imageUrl={combo.base.imageUrl}
-                      imageState={combo.base.imageState}
-                      className="size-9 shrink-0 rounded-md"
-                    />
-                    <span className="text-sm">{combo.base.name}</span>
-                    <span className="text-xs text-muted-foreground">自動加入</span>
+                  <li aria-label="自動加入的主食" className="bg-muted/30">
+                    <button
+                      type="button"
+                      aria-label={`更換主食 ${combo.base.name}`}
+                      onClick={() => setPickingBase(index)}
+                      disabled={pending}
+                      className="flex w-full items-center gap-3 px-2.5 py-1.5 text-left"
+                    >
+                      <DishImage
+                        name={combo.base.name}
+                        roles={combo.base}
+                        imageUrl={combo.base.imageUrl}
+                        imageState={combo.base.imageState}
+                        className="size-9 shrink-0 rounded-md"
+                      />
+                      <span className="text-sm">{combo.base.name}</span>
+                      <span className="text-xs text-muted-foreground">{combo.baseChoice === "auto" ? "自動加入" : "已選擇"}</span>
+                    </button>
+                  </li>
+                )}
+                {!combo.base && combo.baseChoice === "none" && (
+                  <li aria-label="自動加入的主食" className="bg-muted/30">
+                    <button
+                      type="button"
+                      aria-label="更換主食 不加主食"
+                      onClick={() => setPickingBase(index)}
+                      disabled={pending}
+                      className="flex w-full items-center gap-3 px-2.5 py-2 text-left text-sm text-muted-foreground"
+                    >
+                      不加主食
+                    </button>
                   </li>
                 )}
               </ul>
@@ -276,6 +315,30 @@ export function Tonight({ today, dishes, initialCombos, todayMeal }: Props) {
             </li>
           ))}
         </ol>
+      )}
+
+      {picking && pickerCombo && picker && (
+        <DishPicker
+          open
+          onOpenChange={(open) => !open && setPicking(null)}
+          dishName={pickerCombo.dishes[picking.dish].name}
+          defaultGroup={picker.defaultGroup}
+          groups={picker.groups}
+          today={today}
+          onRandom={() => swapRandom(picking.combo, picking.dish)}
+          onPick={(dish) => pick(picking.combo, picking.dish, dish)}
+        />
+      )}
+      {pickingBase !== null && baseCombo && (
+        <BasePicker
+          open
+          onOpenChange={(open) => !open && setPickingBase(null)}
+          options={baseOptions(dishes)}
+          current={baseCombo.baseChoice}
+          currentBaseId={baseCombo.base?.id ?? null}
+          today={today}
+          onPick={(choice) => chooseBase(pickingBase, choice)}
+        />
       )}
     </section>
   );

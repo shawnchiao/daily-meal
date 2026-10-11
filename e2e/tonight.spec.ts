@@ -71,6 +71,8 @@ test("可當主食的菜不再加白飯；換這道可以換菜", async ({ page 
 
   const vegName = names.find((n) => n !== "牛肉麵")!;
   await first.getByRole("button", { name: `換掉 ${vegName}` }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "隨機換一道" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
   await expect.poll(async () => (await comboNames(first)).includes(vegName)).toBe(false);
 });
 
@@ -114,3 +116,79 @@ test("完全沒有蔬菜時提示需要有蔬菜的菜", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("菜單裡還沒有任何提供蔬菜的菜")).toBeVisible();
 });
+
+test("換菜選單：預設停在同一組、不再做的菜不出現、附註換上後蔬菜不夠、手動選菜後換上並關閉", async ({ page }) => {
+  const { householdId } = await newHousehold(page);
+  await seedDishes(householdId, [
+    { name: "白飯", is_staple: true },
+    { name: "紅燒肉", protein: 1 },
+    { name: "滷豆腐", protein: 1 },
+    { name: "炒高麗菜", veg: 1 },
+    { name: "燙青菜", veg: 1 },
+    { name: "苦瓜", veg: 1, rating: "never" },
+  ]);
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("radio", { name: "2 道" }).click();
+  const first = page.getByRole("listitem", { name: /^推薦 \d$/ }).first();
+  const names = await comboNames(first);
+  const vegName = names.find((n) => ["炒高麗菜", "燙青菜"].includes(n))!;
+  const otherVeg = vegName === "炒高麗菜" ? "燙青菜" : "炒高麗菜";
+  const proteinName = names.find((n) => n !== vegName)!;
+  const otherProtein = proteinName === "紅燒肉" ? "滷豆腐" : "紅燒肉";
+
+  await first.getByRole("button", { name: `換掉 ${vegName}` }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: `換掉「${vegName}」` })).toBeVisible();
+  await expect(dialog.getByRole("tab", { name: "蔬菜" })).toHaveAttribute("aria-selected", "true");
+  await expect(dialog.getByRole("button", { name: "苦瓜" })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: otherVeg })).toBeVisible();
+
+  // 換掉蔬菜改成蛋白質：附註換上後蔬菜不夠，但仍可選
+  await dialog.getByRole("tab", { name: "蛋白質" }).click();
+  await expect(dialog.getByRole("button", { name: otherProtein })).toContainText("換上後蔬菜不夠");
+  await dialog.getByRole("tab", { name: "湯" }).click();
+  await expect(dialog.getByText("這一組沒有其他菜")).toBeVisible();
+
+  // 切回蔬菜，手動選另一道
+  await dialog.getByRole("tab", { name: "蔬菜" }).click();
+  await dialog.getByRole("button", { name: otherVeg }).click();
+  await expect(dialog).toBeHidden();
+  expect(await comboNames(first)).toEqual(names.map((n) => (n === vegName ? otherVeg : n)));
+});
+
+test("更換主食：換成糙米飯後紀錄含糙米飯；這餐不加主食後紀錄不含主食", async ({ page }) => {
+  const { householdId } = await newHousehold(page);
+  await seedDishes(householdId, [
+    { name: "白飯", is_staple: true, rating: "love" },
+    { name: "糙米飯", is_staple: true },
+    { name: "紅燒肉", protein: 1 },
+    { name: "炒高麗菜", veg: 1 },
+  ]);
+  const mealNames = async () => {
+    const { data } = await admin.from("meals").select("meal_dishes(dish_name_snapshot)").eq("household_id", householdId);
+    return data![0].meal_dishes.map((m) => m.dish_name_snapshot).sort();
+  };
+
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("radio", { name: "2 道" }).click();
+  const first = page.getByRole("listitem", { name: /^推薦 \d$/ }).first();
+  await first.getByRole("button", { name: /^更換主食 / }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "糙米飯" }).click();
+  await expect(first.getByRole("button", { name: "更換主食 糙米飯" })).toBeVisible();
+  await first.getByRole("button", { name: "就這個" }).click();
+  await expect(page.getByRole("heading", { name: "今晚要煮" })).toBeVisible();
+  expect(await mealNames()).toEqual(["炒高麗菜", "糙米飯", "紅燒肉"].sort());
+
+  await page.getByRole("button", { name: "再看看推薦" }).click();
+  await page.getByRole("radio", { name: "2 道" }).click();
+  const again = page.getByRole("listitem", { name: /^推薦 \d$/ }).first();
+  await again.getByRole("button", { name: /^更換主食 / }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "這餐不加主食" }).click();
+  await expect(again.getByRole("button", { name: "更換主食 不加主食" })).toBeVisible();
+  await again.getByRole("button", { name: "就這個" }).click();
+  await expect(page.getByRole("heading", { name: "今晚要煮" })).toBeVisible();
+  expect(await mealNames()).toEqual(["炒高麗菜", "紅燒肉"].sort());
+});
+

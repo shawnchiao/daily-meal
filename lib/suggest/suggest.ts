@@ -1,5 +1,5 @@
 import { daysBetween } from "@/lib/dates";
-import { isStapleBase, type DishRoles } from "@/lib/dishes/meta";
+import { GROUPS, isStapleBase, primaryGroup, type DishRoles, type Group } from "@/lib/dishes/meta";
 import { findConflict, type Conflict } from "./conflict";
 import { weightedPick, type Rng } from "./random";
 
@@ -13,10 +13,15 @@ export type SuggestDish = DishRoles & {
 
 export type Nutrients = { protein: number; veg: number };
 
+/** 主食基底的選擇：自動、這餐不加、指定某道主食基底 */
+export type BaseChoice = "auto" | "none" | { id: string };
+
 export type Combo<T extends SuggestDish = SuggestDish> = {
   dishes: T[];
   /** 自動加入的主食基底（白飯等），不算道數 */
   base: T | null;
+  /** 使用者對主食基底的選擇；換單道菜時保留，重新產生組合時為 auto */
+  baseChoice: BaseChoice;
   totals: Nutrients;
   /** 距離各一份還差多少；選 1 道時一律為 0 */
   shortfall: Nutrients;
@@ -91,14 +96,27 @@ function fillsGap(d: SuggestDish, open: (keyof Nutrients)[]) {
   return open.some((k) => d[k] > 0);
 }
 
-function finish<T extends SuggestDish>(picks: T[], count: number, allDishes: T[], rng: Rng): Combo<T> {
-  const base = picks.some((d) => d.is_staple)
-    ? null
-    : weightedPick(
-        allDishes.filter((d) => isStapleBase(d) && d.rating !== "never"),
-        (d) => RATING_WEIGHT[d.rating] ?? 1,
-        rng,
-      );
+function chooseBase<T extends SuggestDish>(picks: T[], allDishes: T[], choice: BaseChoice, rng: Rng): T | null {
+  if (picks.some((d) => d.is_staple) || choice === "none") return null;
+  if (choice !== "auto") {
+    const chosen = allDishes.find((d) => d.id === choice.id);
+    if (chosen) return chosen;
+  }
+  return weightedPick(
+    allDishes.filter((d) => isStapleBase(d) && d.rating !== "never"),
+    (d) => RATING_WEIGHT[d.rating] ?? 1,
+    rng,
+  );
+}
+
+function finish<T extends SuggestDish>(
+  picks: T[],
+  count: number,
+  allDishes: T[],
+  rng: Rng,
+  baseChoice: BaseChoice = "auto",
+): Combo<T> {
+  const base = chooseBase(picks, allDishes, baseChoice, rng);
   const totals = sumNutrients(picks);
   const shortfall =
     count === 1
@@ -107,6 +125,7 @@ function finish<T extends SuggestDish>(picks: T[], count: number, allDishes: T[]
   return {
     dishes: picks,
     base,
+    baseChoice,
     totals,
     shortfall,
     passes: shortfall.protein === 0 && shortfall.veg === 0,
@@ -240,5 +259,68 @@ export function replaceInCombo<T extends SuggestDish>(
   const next = weightedPick(passing.length ? passing : choices, (d) => dishWeight(d, today), rng);
   if (!next) return null;
   const picks = combo.dishes.map((d, i) => (i === index ? next : d));
-  return finish(picks, count, dishes, rng);
+  return finish(picks, count, dishes, rng, combo.baseChoice);
+}
+
+/** 手動把第 index 道換成指定的菜：其他菜不變，不檢查上限與 3 天限制，保留主食選擇 */
+export function pickInCombo<T extends SuggestDish>(combo: Combo<T>, index: number, dish: T, dishes: T[], rng: Rng): Combo<T> {
+  const picks = combo.dishes.map((d, i) => (i === index ? dish : d));
+  return finish(picks, picks.length, dishes, rng, combo.baseChoice);
+}
+
+/** 設定主食基底的選擇並重新計算 */
+export function setBase<T extends SuggestDish>(combo: Combo<T>, choice: BaseChoice, dishes: T[], rng: Rng): Combo<T> {
+  return finish(combo.dishes, combo.dishes.length, dishes, rng, choice);
+}
+
+export type PickerItem<T extends SuggestDish = SuggestDish> = { dish: T; notes: string[] };
+export type PickerGroup<T extends SuggestDish = SuggestDish> = { group: Group; items: PickerItem<T>[] };
+
+/** 原本足夠、換上後不足的份量 */
+function nutrientNotes(before: Nutrients, after: Nutrients): string[] {
+  const label = { protein: "蛋白質", veg: "蔬菜" } as const;
+  return (["protein", "veg"] as const).filter((k) => before[k] >= 1 && after[k] < 1).map((k) => `換上後${label[k]}不夠`);
+}
+
+/**
+ * 換菜選單：依主要角色分五組（固定順序，空組也回傳），預設停在被換掉那道菜的組別；
+ * 各組依推薦權重排序（同分依名稱）。排除組合中已有的菜、「不再做」與主食基底；
+ * 違反推薦規則的菜照樣列出並附註原因。
+ */
+export function pickerOptions<T extends SuggestDish>(
+  combo: Combo<T>,
+  index: number,
+  dishes: T[],
+  today: string,
+): { defaultGroup: Group; groups: PickerGroup<T>[] } {
+  const others = combo.dishes.filter((_, i) => i !== index);
+  const inCombo = new Set(combo.dishes.map((d) => d.id));
+  const count = combo.dishes.length;
+  const before = sumNutrients(combo.dishes);
+  const othersConflict = findConflict(others);
+
+  const items = dishes
+    .filter((d) => !inCombo.has(d.id) && d.rating !== "never" && !isStapleBase(d))
+    .map((dish): PickerItem<T> => {
+      const notes: string[] = [];
+      if (count > 1) notes.push(...nutrientNotes(before, sumNutrients([...others, dish])));
+      if (dish.is_soup && others.some((o) => o.is_soup)) notes.push("已經有湯了");
+      if (dish.is_staple && others.some((o) => o.is_staple)) notes.push("已經有主食了");
+      const conflict = othersConflict ? null : findConflict([...others, dish]);
+      if (conflict) notes.push(`${conflict.equipment}要輪流用`);
+      return { dish, notes };
+    })
+    .sort((a, b) => dishWeight(b.dish, today) - dishWeight(a.dish, today) || a.dish.name.localeCompare(b.dish.name, "zh-Hant"));
+
+  return {
+    defaultGroup: primaryGroup(combo.dishes[index]),
+    groups: GROUPS.map((group) => ({ group, items: items.filter((i) => primaryGroup(i.dish) === group) })),
+  };
+}
+
+/** 主食選單：不是「不再做」的主食基底，依評分（同分依名稱）排序；「這餐不加主食」由介面加在最後 */
+export function baseOptions<T extends SuggestDish>(dishes: T[]): T[] {
+  return dishes
+    .filter((d) => isStapleBase(d) && d.rating !== "never")
+    .sort((a, b) => (RATING_WEIGHT[b.rating] ?? 1) - (RATING_WEIGHT[a.rating] ?? 1) || a.name.localeCompare(b.name, "zh-Hant"));
 }
