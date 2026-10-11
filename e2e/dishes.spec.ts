@@ -10,9 +10,8 @@ test("只填名稱即可儲存，角色為預設值、評分為未評分", async
   await expect(page).toHaveURL(/\/dishes\/[0-9a-f-]+$/);
   await expect(page.getByRole("heading", { name: "神秘料理" })).toBeVisible();
   await expect(page.getByRole("region", { name: "角色" })).toContainText("還沒設定");
-  await expect(
-    page.getByRole("group", { name: "評分" }).getByRole("button", { name: "未評分" }),
-  ).toHaveAttribute("aria-pressed", "true");
+  // 未評分：三個選項都沒有選
+  await expect(page.getByRole("radiogroup", { name: "評分" }).getByRole("radio", { checked: true })).toHaveCount(0);
 });
 
 test("多選烹飪方式與自訂方式，之後新增其他菜時可選到", async ({ page }) => {
@@ -51,21 +50,26 @@ test("搜尋與組合篩選，卡片顯示上次吃的時間", async ({ page }) 
   const list = page.getByRole("list", { name: "菜單列表" });
   await expect(list.getByRole("listitem")).toHaveCount(5);
 
-  await page.getByLabel("搜尋菜名或食材").fill("豆腐");
+  await page.getByLabel("搜尋菜名、食材或調料").fill("豆腐");
   await expect(list.getByRole("listitem")).toHaveCount(2);
-  await page.getByLabel("搜尋菜名或食材").fill("八角");
+  await page.getByLabel("搜尋菜名、食材或調料").fill("八角");
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await expect(list.getByText("紅燒肉")).toBeVisible();
-  await page.getByLabel("搜尋菜名或食材").fill("");
+  await page.getByLabel("搜尋菜名、食材或調料").fill("");
 
+  await page.getByRole("button", { name: "篩選" }).click();
   await page.getByRole("group", { name: "角色篩選" }).getByRole("button", { name: "蛋白質" }).click();
   await page.getByLabel("烹飪方式篩選").selectOption("電鍋");
+  await page.getByRole("button", { name: /^顯示 \d+ 道$/ }).click();
+  await expect(page.getByRole("button", { name: "篩選，已套用 2 個" })).toBeVisible();
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await expect(list.getByText("電鍋滷肉")).toBeVisible();
   await expect(list.getByText("23 天前吃過")).toBeVisible();
+  await expect(list.getByText("想再吃")).toBeVisible();
 
-  await page.getByRole("group", { name: "角色篩選" }).getByRole("button", { name: "全部" }).click();
-  await page.getByLabel("烹飪方式篩選").selectOption("");
+  // 移除套用中的條件
+  await page.getByRole("button", { name: "移除篩選 蛋白質" }).click();
+  await page.getByRole("button", { name: "移除篩選 電鍋" }).click();
   await expect(list.getByText("還沒吃過")).toHaveCount(4);
 });
 
@@ -93,10 +97,13 @@ test("刪除需確認；取消不變，確認後消失但紀錄保留菜名", as
   await seedMeal(householdId, daysAgo(1), [dish]);
 
   await page.goto(`/dishes/${dish.id}`);
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "更多動作" }).click();
   await page.getByRole("button", { name: "刪除這道菜" }).click();
   await page.getByRole("button", { name: "取消" }).click();
   await expect(page.getByRole("heading", { name: "要刪的菜" })).toBeVisible();
 
+  await page.getByRole("button", { name: "更多動作" }).click();
   await page.getByRole("button", { name: "刪除這道菜" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "刪除" }).click();
   await expect(page).toHaveURL(/\/dishes$/);
@@ -124,7 +131,11 @@ test("上傳大張成品照會壓縮後顯示", async ({ page }) => {
   await page.getByLabel("選擇成品照").setInputFiles({ name: "big.jpg", mimeType: "image/jpeg", buffer: big });
   await expect(page.getByText("已更新照片")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("img", { name: "拍照的菜" })).toBeVisible();
+  // 實拍照片不能重新生成 AI 圖片
+  await page.getByRole("button", { name: "更多動作" }).click();
+  await expect(page.getByRole("button", { name: "上傳成品照" })).toBeVisible();
   await expect(page.getByRole("button", { name: "重新生成圖片" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
 
   const { data: row } = await admin.from("dishes").select("image_path, image_source").eq("id", dish.id).single();
   expect(row?.image_source).toBe("photo");
@@ -209,6 +220,8 @@ test.describe("AI 生圖（mock）", () => {
     // 改名後重新生成就會成功
     await admin.from("dishes").update({ name: "修好了" }).eq("id", data!.id);
     await page.reload();
+    await page.waitForLoadState("networkidle");
+    await page.getByRole("button", { name: "更多動作" }).click();
     await page.getByRole("button", { name: "重新生成圖片" }).click();
     await expect(page.getByRole("img", { name: "修好了" })).toBeVisible({ timeout: 20_000 });
   });

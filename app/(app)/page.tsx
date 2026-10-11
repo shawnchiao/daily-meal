@@ -1,18 +1,31 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { Settings } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RatingPrompt } from "@/components/rating-prompt";
 import { ImagePoller } from "@/components/image-poller";
 import { getSession } from "@/lib/auth/session";
 import { listDishes } from "@/lib/dishes/queries";
 import { getMealByDate, getPendingRatingMeal } from "@/lib/meals/queries";
-import { today } from "@/lib/dates";
+import { formatDate, today } from "@/lib/dates";
 import { suggestTonight } from "@/lib/suggest/suggest";
 import { Tonight, type TonightDish } from "./tonight";
 
 export default function TonightPage() {
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
+      <div className="-mr-2 flex items-center justify-between">
+        <Suspense fallback={<span />}>
+          <TodayLabel />
+        </Suspense>
+        <Link
+          href="/settings"
+          aria-label="設定"
+          className="flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
+        >
+          <Settings className="size-5" />
+        </Link>
+      </div>
       <Suspense
         fallback={
           <div className="space-y-3">
@@ -26,6 +39,11 @@ export default function TonightPage() {
       </Suspense>
     </div>
   );
+}
+
+async function TodayLabel() {
+  await getSession();
+  return <span className="text-sm text-muted-foreground">{formatDate(today())}</span>;
 }
 
 async function TonightContent() {

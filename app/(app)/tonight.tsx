@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, RefreshCw, Shuffle, Store } from "lucide-react";
+import { AlertTriangle, ArrowLeftRight, ChevronLeft, ChevronRight, Shuffle, Store } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DishImage } from "@/components/dish-image";
@@ -48,6 +48,13 @@ function portionText(n: number) {
   return `只有 ${whole}${half ? ".5" : ""} 份`;
 }
 
+const fmt = (n: number) => (Number.isInteger(n) ? `${n}` : n.toFixed(1));
+
+/** 卡片上方的份量摘要 */
+function totalsText(c: Combo) {
+  return `蛋白質 ${fmt(c.totals.protein)} 份 · 蔬菜 ${fmt(c.totals.veg)} 份`;
+}
+
 function shortfallText(c: Combo) {
   return (["protein", "veg"] as const)
     .filter((k) => c.shortfall[k] > 0)
@@ -65,12 +72,28 @@ export function Tonight({ today, dishes, initialCombos, todayMeal }: Props) {
   // 換菜選單：哪一組的第幾道；主食選單：哪一組
   const [picking, setPicking] = useState<{ combo: number; dish: number } | null>(null);
   const [pickingBase, setPickingBase] = useState<number | null>(null);
+  // 一次顯示一組：橫向滑動或用上一組／下一組切換
+  const trackRef = useRef<HTMLOListElement>(null);
+  const [active, setActive] = useState(0);
+  function goTo(i: number) {
+    const el = trackRef.current;
+    if (!el) return;
+    el.scrollTo({ left: i * (el.scrollWidth / Math.max(combos.length, 1)) });
+    setActive(i);
+  }
+  function onTrackScroll() {
+    const el = trackRef.current;
+    if (!el || combos.length === 0) return;
+    setActive(Math.min(combos.length - 1, Math.round(el.scrollLeft / (el.scrollWidth / combos.length))));
+  }
   const byId = new Map(dishes.map((d) => [d.id, d]));
   const missing = missingNutrients(dishes, count);
 
   function changeCount(next: number) {
     setCount(next);
     setCombos(suggestCombos(dishes, today, Math.random, next));
+    setActive(0);
+    trackRef.current?.scrollTo({ left: 0 });
   }
 
   function reroll(index: number) {
@@ -173,11 +196,8 @@ export function Tonight({ today, dishes, initialCombos, todayMeal }: Props) {
 
   return (
     <section className="space-y-4" aria-label="推薦">
-      <div className="flex items-end justify-between">
-        <div>
-          <h1 className="text-xl font-semibold">今晚吃什麼</h1>
-          <p className="text-sm text-muted-foreground">好吃又好一陣子沒吃的搭配</p>
-        </div>
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold">今晚吃什麼</h1>
         {todayMeal && (
           <Button variant="ghost" size="sm" onClick={() => setBrowsing(false)}>
             回到今天
@@ -186,8 +206,8 @@ export function Tonight({ today, dishes, initialCombos, todayMeal }: Props) {
       </div>
 
       <div className="flex items-center gap-3">
-        <span className="text-sm text-muted-foreground">今晚要</span>
-        <div role="radiogroup" aria-label="道數" className="flex rounded-full border bg-card p-0.5">
+        <span className="text-sm text-muted-foreground">幾道菜</span>
+        <div role="radiogroup" aria-label="道數" className="flex rounded-full bg-secondary p-0.5">
           {DISH_COUNTS.map((c) => (
             <button
               key={c}
@@ -196,8 +216,8 @@ export function Tonight({ today, dishes, initialCombos, todayMeal }: Props) {
               aria-checked={count === c}
               onClick={() => changeCount(c)}
               className={cn(
-                "h-8 min-w-11 rounded-full px-3 text-sm transition-colors",
-                count === c ? "bg-primary font-medium text-primary-foreground" : "text-muted-foreground",
+                "h-9 min-w-12 rounded-full px-3 text-sm transition-colors",
+                count === c ? "bg-card font-semibold text-foreground shadow-xs" : "text-muted-foreground",
               )}
             >
               {c} 道
@@ -214,107 +234,130 @@ export function Tonight({ today, dishes, initialCombos, todayMeal }: Props) {
           <div className="flex justify-center gap-2">
             <Link
               href="/import"
-              className="flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground"
+              className="flex h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground"
             >
               大量匯入
             </Link>
-            <Link href="/new" className="flex h-10 items-center rounded-lg border px-4 text-sm">
+            <Link href="/new" className="flex h-11 items-center rounded-lg border px-4 text-sm">
               新增一道
             </Link>
           </div>
         </div>
       ) : (
-        <ol className="space-y-3">
-          {combos.map((combo, index) => (
-            <li
-              key={`${count}-${index}`}
-              aria-label={`推薦 ${index + 1}`}
-              className="overflow-hidden rounded-2xl border bg-card shadow-xs"
-            >
-              <ul className="divide-y">
-                {combo.dishes.map((dish, dishIndex) => (
-                  <li key={dish.id} className="flex items-center gap-3 p-2.5">
-                    <DishImage
-                      name={dish.name}
-                      roles={dish}
-                      imageUrl={dish.imageUrl}
-                      imageState={dish.imageState}
-                      className="size-14 shrink-0 rounded-lg"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate font-medium">{dish.name}</div>
-                      <div className="text-xs text-muted-foreground">{dishSubtitle(dish, today)}</div>
-                    </div>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`換掉 ${dish.name}`}
-                      onClick={() => setPicking({ combo: index, dish: dishIndex })}
-                      disabled={pending}
-                    >
-                      <RefreshCw className="text-muted-foreground" />
-                    </Button>
-                  </li>
-                ))}
-                {combo.base && (
-                  <li aria-label="自動加入的主食" className="bg-muted/30">
-                    <button
-                      type="button"
-                      aria-label={`更換主食 ${combo.base.name}`}
-                      onClick={() => setPickingBase(index)}
-                      disabled={pending}
-                      className="flex w-full items-center gap-3 px-2.5 py-1.5 text-left"
-                    >
-                      <DishImage
-                        name={combo.base.name}
-                        roles={combo.base}
-                        imageUrl={combo.base.imageUrl}
-                        imageState={combo.base.imageState}
-                        className="size-9 shrink-0 rounded-md"
-                      />
-                      <span className="text-sm">{combo.base.name}</span>
-                      <span className="text-xs text-muted-foreground">{combo.baseChoice === "auto" ? "自動加入" : "已選擇"}</span>
-                    </button>
-                  </li>
-                )}
-                {!combo.base && combo.baseChoice === "none" && (
-                  <li aria-label="自動加入的主食" className="bg-muted/30">
-                    <button
-                      type="button"
-                      aria-label="更換主食 不加主食"
-                      onClick={() => setPickingBase(index)}
-                      disabled={pending}
-                      className="flex w-full items-center gap-3 px-2.5 py-2 text-left text-sm text-muted-foreground"
-                    >
-                      不加主食
-                    </button>
-                  </li>
-                )}
-              </ul>
-              {!combo.passes && (
-                <p className="flex items-center gap-1.5 bg-sky-50 px-3 py-2 text-xs text-sky-800 dark:bg-sky-950/40 dark:text-sky-300">
-                  <AlertTriangle className="size-3.5" />
-                  {shortfallText(combo)}
-                </p>
-              )}
-              {combo.conflict && (
-                <p className="flex items-center gap-1.5 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
-                  <AlertTriangle className="size-3.5" />
-                  {combo.conflict.equipment}要輪流用
-                </p>
-              )}
-              <div className="grid grid-cols-[auto_1fr] gap-2 border-t bg-muted/40 p-2.5">
-                <Button variant="outline" className="h-10" onClick={() => reroll(index)} disabled={pending}>
-                  <Shuffle />
-                  換一組
+        <div className="space-y-2">
+          {combos.length > 1 && (
+            <div className="-mr-2 flex items-center justify-between">
+              <span className="text-sm font-medium text-muted-foreground" aria-live="polite">
+                推薦 {active + 1} / {combos.length}
+              </span>
+              <div className="flex">
+                <Button variant="ghost" size="icon-lg" className="size-11" aria-label="上一組" onClick={() => goTo(active - 1)} disabled={active === 0}>
+                  <ChevronLeft />
                 </Button>
-                <Button className="h-10" onClick={() => choose(combo)} disabled={pending}>
-                  就這個
+                <Button
+                  variant="ghost"
+                  size="icon-lg"
+                  className="size-11"
+                  aria-label="下一組"
+                  onClick={() => goTo(active + 1)}
+                  disabled={active === combos.length - 1}
+                >
+                  <ChevronRight />
                 </Button>
               </div>
-            </li>
-          ))}
-        </ol>
+            </div>
+          )}
+          <ol
+            ref={trackRef}
+            onScroll={onTrackScroll}
+            className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth px-4 [scrollbar-width:none] motion-reduce:scroll-auto [&::-webkit-scrollbar]:hidden"
+          >
+            {combos.map((combo, index) => (
+              <li
+                key={`${count}-${index}`}
+                aria-label={`推薦 ${index + 1}`}
+                className="w-full shrink-0 snap-center overflow-hidden rounded-2xl border bg-card"
+              >
+                <div className="px-4 pt-3 pb-1 text-sm text-muted-foreground">{totalsText(combo)}</div>
+                <ul>
+                  {combo.dishes.map((dish, dishIndex) => (
+                    <li key={dish.id} className="flex items-center gap-3 border-b border-border/60 py-2.5 pr-3 pl-4 last:border-b-0">
+                      <DishImage
+                        name={dish.name}
+                        roles={dish}
+                        imageUrl={dish.imageUrl}
+                        imageState={dish.imageState}
+                        className="size-14 shrink-0 rounded-xl"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-base font-semibold">{dish.name}</div>
+                        <div className="text-sm text-muted-foreground">{dishSubtitle(dish, today)}</div>
+                      </div>
+                      <Button
+                        variant="outline"
+                        className="h-11 rounded-full px-4"
+                        aria-label={`換掉 ${dish.name}`}
+                        onClick={() => setPicking({ combo: index, dish: dishIndex })}
+                        disabled={pending}
+                      >
+                        <ArrowLeftRight />換
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+                {(combo.base || combo.baseChoice === "none") && (
+                  <div aria-label="自動加入的主食" role="group" className="border-t border-dashed bg-background">
+                    <button
+                      type="button"
+                      aria-label={`更換主食 ${combo.base?.name ?? "不加主食"}`}
+                      onClick={() => setPickingBase(index)}
+                      disabled={pending}
+                      className="flex min-h-11 w-full items-center gap-3 px-4 py-2 text-left"
+                    >
+                      <span className="text-sm text-muted-foreground">主食</span>
+                      <span className="font-medium">{combo.base?.name ?? "不加主食"}</span>
+                      <span className="ml-auto text-sm font-medium text-primary">更換</span>
+                    </button>
+                  </div>
+                )}
+                {(!combo.passes || combo.conflict) && (
+                  <div className="space-y-1 border-t px-4 py-2 text-sm text-muted-foreground">
+                    {!combo.passes && (
+                      <p className="flex items-center gap-1.5">
+                        <AlertTriangle className="size-4 shrink-0" />
+                        {shortfallText(combo)}
+                      </p>
+                    )}
+                    {combo.conflict && (
+                      <p className="flex items-center gap-1.5">
+                        <AlertTriangle className="size-4 shrink-0" />
+                        {combo.conflict.equipment}要輪流用
+                      </p>
+                    )}
+                  </div>
+                )}
+                <div className="flex flex-col gap-1 border-t p-3">
+                  <Button className="h-12 text-base font-semibold" onClick={() => choose(combo)} disabled={pending}>
+                    就吃這組
+                  </Button>
+                  <Button variant="ghost" className="h-11" onClick={() => reroll(index)} disabled={pending}>
+                    整組換一個
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ol>
+          {combos.length > 1 && (
+            <div className="flex justify-center gap-1.5" aria-hidden>
+              {combos.map((_, i) => (
+                <span
+                  key={i}
+                  className={cn("h-1.5 rounded-full transition-all", i === active ? "w-5 bg-foreground" : "w-1.5 bg-border")}
+                />
+              ))}
+            </div>
+          )}
+        </div>
       )}
 
       {picking && pickerCombo && picker && (

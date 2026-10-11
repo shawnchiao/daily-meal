@@ -33,12 +33,12 @@ test("預設 3 道；改成 2 道後每組 2 道，配菜組合自動加白飯�
   for (let i = 0; i < (await combos.count()); i++) {
     expect(await comboNames(combos.nth(i))).toHaveLength(2);
     // 這份菜單沒有可當主食的配菜，所以每組都會自動加白飯
-    await expect(combos.nth(i).getByRole("listitem", { name: "自動加入的主食" })).toContainText("白飯");
+    await expect(combos.nth(i).getByRole("group", { name: "自動加入的主食" })).toContainText("白飯");
   }
 
   const first = combos.first();
   const chosen = await comboNames(first);
-  await first.getByRole("button", { name: "就這個" }).click();
+  await first.getByRole("button", { name: "就吃這組" }).click();
   const todaySection = page.getByRole("region", { name: "今天的晚餐" });
   await expect(todaySection.getByRole("heading", { name: "今晚要煮" })).toBeVisible();
   for (const name of [...chosen, "白飯"]) await expect(todaySection.getByText(name, { exact: true })).toBeVisible();
@@ -67,7 +67,7 @@ test("可當主食的菜不再加白飯；換這道可以換菜", async ({ page 
   const first = combos.first();
   const names = await comboNames(first);
   expect(names).toContain("牛肉麵");
-  await expect(first.getByRole("listitem", { name: "自動加入的主食" })).toHaveCount(0);
+  await expect(first.getByRole("group", { name: "自動加入的主食" })).toHaveCount(0);
 
   const vegName = names.find((n) => n !== "牛肉麵")!;
   await first.getByRole("button", { name: `換掉 ${vegName}` }).click();
@@ -177,7 +177,7 @@ test("更換主食：換成糙米飯後紀錄含糙米飯；這餐不加主食�
   await first.getByRole("button", { name: /^更換主食 / }).click();
   await page.getByRole("dialog").getByRole("button", { name: "糙米飯" }).click();
   await expect(first.getByRole("button", { name: "更換主食 糙米飯" })).toBeVisible();
-  await first.getByRole("button", { name: "就這個" }).click();
+  await first.getByRole("button", { name: "就吃這組" }).click();
   await expect(page.getByRole("heading", { name: "今晚要煮" })).toBeVisible();
   expect(await mealNames()).toEqual(["炒高麗菜", "糙米飯", "紅燒肉"].sort());
 
@@ -187,7 +187,7 @@ test("更換主食：換成糙米飯後紀錄含糙米飯；這餐不加主食�
   await again.getByRole("button", { name: /^更換主食 / }).click();
   await page.getByRole("dialog").getByRole("button", { name: "這餐不加主食" }).click();
   await expect(again.getByRole("button", { name: "更換主食 不加主食" })).toBeVisible();
-  await again.getByRole("button", { name: "就這個" }).click();
+  await again.getByRole("button", { name: "就吃這組" }).click();
   await expect(page.getByRole("heading", { name: "今晚要煮" })).toBeVisible();
   expect(await mealNames()).toEqual(["炒高麗菜", "紅燒肉"].sort());
 });

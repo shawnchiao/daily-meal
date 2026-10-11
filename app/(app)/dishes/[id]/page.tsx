@@ -21,15 +21,9 @@ export const metadata: Metadata = { title: "菜" };
 
 export default function DishPage({ params }: PageProps<"/dishes/[id]">) {
   return (
-    <div className="space-y-4">
-      <Link href="/dishes" className="-ml-1 inline-flex items-center text-sm text-muted-foreground">
-        <ChevronLeft className="size-4" />
-        菜單
-      </Link>
-      <Suspense fallback={<Skeleton className="aspect-square w-full rounded-xl" />}>
-        <DishContent params={params} />
-      </Suspense>
-    </div>
+    <Suspense fallback={<Skeleton className="h-64 w-full rounded-xl" />}>
+      <DishContent params={params} />
+    </Suspense>
   );
 }
 
@@ -43,114 +37,94 @@ async function DishContent({ params }: { params: Promise<{ id: string }> }) {
     getDishSauces(supabase, householdId, id),
   ]);
   const todayDate = today();
+  const noRoles = dish.protein === 0 && dish.veg === 0 && !dish.is_staple && !dish.is_soup && !dish.is_quick;
 
   return (
     <article className="space-y-5">
-      <DishImage
-        name={dish.name}
-        roles={dish}
-        imageUrl={dish.imageUrl}
-        imageState={dish.imageState}
-        className="rounded-xl"
-      />
-      <ImagePoller pendingIds={dish.imageState === "pending" ? [dish.id] : []} />
-
-      <div className="space-y-2">
-        <div className="flex items-start justify-between gap-3">
-          <h1 className="text-2xl font-semibold">{dish.name}</h1>
+      <div className="-mx-2 -mt-2 flex items-center justify-between">
+        <Link href="/dishes" className="flex h-11 items-center px-2 text-muted-foreground">
+          <ChevronLeft className="size-5" />
+          菜單
+        </Link>
+        <div className="flex items-center gap-1">
           <Link
             href={`/dishes/${dish.id}/edit`}
-            className="flex h-9 shrink-0 items-center gap-1 rounded-full border px-3 text-sm hover:bg-muted"
+            className="flex h-10 items-center gap-1 rounded-full border px-4 text-sm font-medium hover:bg-muted"
           >
             <Pencil className="size-3.5" />
             編輯
           </Link>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <span>{lastEatenLabel(dish.lastEaten, todayDate)}</span>
+          <DishActions
+            dishId={dish.id}
+            householdId={householdId}
+            canRegenerate={dish.image_source !== "photo"}
+            imageState={dish.imageState}
+          />
         </div>
       </div>
 
-      <section className="space-y-2" aria-label="角色">
-        <h2 className="text-sm font-medium text-muted-foreground">角色</h2>
-        <ul className="flex flex-wrap gap-1.5">
-          {dish.protein > 0 && (
-            <li>
-              <Badge variant="secondary">蛋白質 {PORTION_LABELS[dish.protein as Portion]}</Badge>
-            </li>
+      <div className="flex items-center gap-4">
+        <DishImage
+          name={dish.name}
+          roles={dish}
+          imageUrl={dish.imageUrl}
+          imageState={dish.imageState}
+          className="size-24 shrink-0 rounded-2xl"
+        />
+        <ImagePoller pendingIds={dish.imageState === "pending" ? [dish.id] : []} />
+        <div className="min-w-0 space-y-1.5">
+          <h1 className="text-2xl font-bold">{dish.name}</h1>
+          <p className="text-sm text-muted-foreground">{lastEatenLabel(dish.lastEaten, todayDate)}</p>
+          <section aria-label="角色" className="flex flex-wrap gap-1.5">
+              {dish.protein > 0 && <Badge variant="secondary">蛋白質 {PORTION_LABELS[dish.protein as Portion]}</Badge>}
+              {dish.veg > 0 && <Badge variant="secondary">蔬菜 {PORTION_LABELS[dish.veg as Portion]}</Badge>}
+              {isStapleBase(dish) ? (
+                <Badge variant="secondary">主食基底</Badge>
+              ) : (
+                dish.is_staple && <Badge variant="secondary">可當主食</Badge>
+              )}
+              {dish.is_soup && <Badge variant="secondary">湯</Badge>}
+              {dish.is_quick && <Badge variant="secondary">快速補一道</Badge>}
+              {noRoles && <span className="text-sm text-muted-foreground">角色還沒設定，可以到編輯頁按「AI 重新判斷」</span>}
+          </section>
+          {dish.methods.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {dish.methods.map((m) => (
+                <Badge key={m} variant="outline">
+                  {m}
+                </Badge>
+              ))}
+            </div>
           )}
-          {dish.veg > 0 && (
-            <li>
-              <Badge variant="secondary">蔬菜 {PORTION_LABELS[dish.veg as Portion]}</Badge>
-            </li>
-          )}
-          {isStapleBase(dish) ? (
-            <li>
-              <Badge variant="secondary">主食基底</Badge>
-            </li>
-          ) : (
-            dish.is_staple && (
-              <li>
-                <Badge variant="secondary">可當主食</Badge>
-              </li>
-            )
-          )}
-          {dish.is_soup && (
-            <li>
-              <Badge variant="secondary">湯</Badge>
-            </li>
-          )}
-          {dish.is_quick && (
-            <li>
-              <Badge variant="secondary">快速補一道</Badge>
-            </li>
-          )}
-          {dish.protein === 0 && dish.veg === 0 && !dish.is_staple && !dish.is_soup && !dish.is_quick && (
-            <li className="text-sm text-muted-foreground">還沒設定，可以到編輯頁按「AI 重新判斷」</li>
-          )}
-        </ul>
-      </section>
+        </div>
+      </div>
 
-      <section className="space-y-2" aria-label="評分">
-        <h2 className="text-sm font-medium text-muted-foreground">評分</h2>
-        <RatingPicker dishId={dish.id} rating={dish.rating as Rating} />
-      </section>
+      <RatingPicker dishId={dish.id} rating={dish.rating as Rating} />
 
-      {dish.methods.length > 0 && (
-        <section className="space-y-2">
-          <h2 className="text-sm font-medium text-muted-foreground">烹飪方式</h2>
-          <ul className="flex flex-wrap gap-1.5">
-            {dish.methods.map((m) => (
-              <li key={m}>
-                <Badge variant="outline">{m}</Badge>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <ItemSection label="食材" required={dish.ingredients} optional={dish.optional_ingredients} />
-      <SeasoningsSection
-        dishId={dish.id}
-        seasonings={dish.seasonings}
-        optionalSeasonings={dish.optional_seasonings}
-        links={links}
-        sauces={sauces}
-      />
+      <div className="space-y-4 rounded-2xl border bg-card p-4">
+        <ItemSection label="食材" required={dish.ingredients} optional={dish.optional_ingredients} />
+        <SeasoningsSection
+          dishId={dish.id}
+          seasonings={dish.seasonings}
+          optionalSeasonings={dish.optional_seasonings}
+          links={links}
+          sauces={sauces}
+        />
+      </div>
 
       {dish.nutrition && (
         <section className="space-y-2">
-          <h2 className="text-sm font-medium text-muted-foreground">營養（每人份）</h2>
+          <h2 className="text-sm font-semibold text-muted-foreground">營養（每人份）</h2>
           <NutritionFacts nutrition={dish.nutrition as Nutrition} />
         </section>
       )}
 
       <section className="space-y-2" aria-label="吃過的紀錄">
-        <h2 className="text-sm font-medium text-muted-foreground">吃過的紀錄</h2>
+        <h2 className="text-sm font-semibold text-muted-foreground">吃過的紀錄</h2>
         {history.length === 0 ? (
           <p className="text-sm text-muted-foreground">還沒吃過</p>
         ) : (
-          <ul className="divide-y rounded-xl border">
+          <ul className="divide-y rounded-xl border bg-card">
             {history.map((h) => (
               <li key={h.date} className="space-y-0.5 px-3 py-2.5 text-sm">
                 <div className="flex justify-between">
@@ -163,13 +137,6 @@ async function DishContent({ params }: { params: Promise<{ id: string }> }) {
           </ul>
         )}
       </section>
-
-      <DishActions
-        dishId={dish.id}
-        householdId={householdId}
-        canRegenerate={dish.image_source !== "photo"}
-        imageState={dish.imageState}
-      />
     </article>
   );
 }
@@ -179,7 +146,7 @@ function ItemSection({ label, required, optional }: { label: string; required: s
   if (required.length === 0 && optional.length === 0) return null;
   return (
     <section className="space-y-1" aria-label={label}>
-      <h2 className="text-sm font-medium text-muted-foreground">{label}</h2>
+      <h2 className="text-sm font-semibold text-muted-foreground">{label}</h2>
       {required.length > 0 && <p>{required.join("、")}</p>}
       {optional.length > 0 && <p className="text-muted-foreground">可加：{optional.join("、")}</p>}
     </section>

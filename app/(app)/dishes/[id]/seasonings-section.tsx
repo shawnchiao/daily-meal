@@ -4,6 +4,7 @@ import { useOptimistic, useState, useTransition } from "react";
 import { ChevronDown, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { sauceLabel } from "@/lib/sauces/schema";
 import type { DishSauce, Sauce } from "@/lib/sauces/queries";
 import { SauceDrawer, type DrawerView } from "./sauce-drawer";
@@ -63,50 +64,56 @@ export function SeasoningsSection({ dishId, seasonings, optionalSeasonings, link
   const optional = optimistic.filter((l) => !l.required);
   const hasAny = seasonings.length + optionalSeasonings.length + optimistic.length > 0;
 
-  const chip = (l: DishSauce) => (
-    <button
-      key={l.sauce.id}
-      type="button"
-      aria-haspopup="dialog"
-      onClick={() => setView({ kind: "main", sauceId: l.sauce.id })}
-      className="inline-flex items-center gap-0.5 rounded-full border border-primary/30 bg-primary/5 px-2 py-0.5 align-baseline text-sm"
-    >
-      {l.label}
-      <ChevronDown className="size-3.5 text-muted-foreground" />
-    </button>
+  const chip = (l: DishSauce, last: boolean) => (
+    <span key={l.sauce.id} className="contents">
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        onClick={() => setView({ kind: "main", sauceId: l.sauce.id })}
+        className="inline-flex h-9 items-center gap-1 rounded-full border border-primary/50 bg-primary/10 px-3 text-sm font-medium text-foreground"
+      >
+        {l.label}
+        <ChevronDown className="size-3.5 text-muted-foreground" />
+      </button>
+      {!last && <span className="sr-only">、</span>}
+    </span>
   );
 
-  const line = (texts: string[], sauceLinks: DishSauce[]) => (
-    <span className="inline-flex flex-wrap items-center gap-x-1 gap-y-1">
+  /** 調料文字與醬料都是 chip；文字點了可以連到醬料 */
+  const line = (texts: string[], sauceLinks: DishSauce[], optional: boolean) => (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
       {texts.map((t, i) => (
-        <span key={t}>
+        <span key={t} className="contents">
           <button
             type="button"
             aria-label={`把「${t}」連到醬料`}
             onClick={() => setView({ kind: "add", replace: t })}
-            className="underline decoration-muted-foreground/40 decoration-dotted underline-offset-4"
+            className={cn(
+              "inline-flex h-9 items-center rounded-full border bg-card px-3 text-sm",
+              optional ? "border-dashed text-muted-foreground" : "text-foreground",
+            )}
           >
             {t}
           </button>
-          {i < texts.length - 1 && "、"}
+          {(i < texts.length - 1 || sauceLinks.length > 0) && <span className="sr-only">、</span>}
         </span>
       ))}
-      {texts.length > 0 && sauceLinks.length > 0 && <span>、</span>}
-      {sauceLinks.map(chip)}
+      {sauceLinks.map((l, i) => chip(l, i === sauceLinks.length - 1))}
     </span>
   );
 
   return (
     <>
       {hasAny && (
-        <section className="space-y-1" aria-label="調料">
-          <h2 className="text-sm font-medium text-muted-foreground">調料</h2>
-          {seasonings.length + required.length > 0 && <p>{line(seasonings, required)}</p>}
+        <section className="space-y-2" aria-label="調料">
+          <h2 className="text-sm font-semibold text-muted-foreground">調料</h2>
+          {seasonings.length + required.length > 0 && <p>{line(seasonings, required, false)}</p>}
           {optionalSeasonings.length + optional.length > 0 && (
-            <p className="text-muted-foreground">
-              可加：{line(optionalSeasonings, optional)}
+            <p className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
+              可加：{line(optionalSeasonings, optional, true)}
             </p>
           )}
+          <p className="text-xs text-muted-foreground">點調料可以連到醬料，記下自己的版本</p>
         </section>
       )}
 

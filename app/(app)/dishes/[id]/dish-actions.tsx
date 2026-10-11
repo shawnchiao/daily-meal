@@ -2,7 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Camera, RefreshCw, Trash2 } from "lucide-react";
+import { Camera, Ellipsis, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,6 +14,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import type { ImageState } from "@/lib/dishes/queries";
 import { uploadDishPhoto } from "@/lib/dishes/upload-photo";
 import { deleteDish, regenerateDishImage } from "../actions";
@@ -29,6 +30,7 @@ export function DishActions({ dishId, householdId, canRegenerate, imageState }: 
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [pending, startTransition] = useTransition();
 
   function onPhoto(file: File | undefined) {
@@ -63,8 +65,10 @@ export function DishActions({ dishId, householdId, canRegenerate, imageState }: 
     });
   }
 
+  const item = "flex h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-base hover:bg-muted disabled:opacity-50";
+
   return (
-    <div className="space-y-2 border-t pt-4">
+    <>
       <input
         ref={fileRef}
         type="file"
@@ -73,27 +77,56 @@ export function DishActions({ dishId, householdId, canRegenerate, imageState }: 
         aria-label="選擇成品照"
         onChange={(e) => onPhoto(e.target.files?.[0])}
       />
-      <div className="grid grid-cols-2 gap-2">
-        <Button variant="outline" className="h-10" onClick={() => fileRef.current?.click()} disabled={pending}>
-          <Camera />
-          上傳成品照
-        </Button>
-        {canRegenerate && (
-          <Button
-            variant="outline"
-            className="h-10"
-            onClick={regenerate}
-            disabled={pending || imageState === "pending"}
-          >
-            <RefreshCw />
-            重新生成圖片
-          </Button>
-        )}
-      </div>
-      <Button variant="destructive" className="h-10 w-full" onClick={() => setConfirmOpen(true)} disabled={pending}>
-        <Trash2 />
-        刪除這道菜
+      <Button variant="ghost" size="icon" className="size-11" aria-label="更多動作" onClick={() => setMenuOpen(true)} disabled={pending}>
+        <Ellipsis className="size-5" />
       </Button>
+
+      <Drawer open={menuOpen} onOpenChange={setMenuOpen}>
+        <DrawerContent>
+          <DrawerHeader>
+            <DrawerTitle>更多動作</DrawerTitle>
+          </DrawerHeader>
+          <div className="space-y-1 px-4 pb-6">
+            <button
+              type="button"
+              className={item}
+              onClick={() => {
+                setMenuOpen(false);
+                fileRef.current?.click();
+              }}
+            >
+              <Camera className="size-5 text-muted-foreground" />
+              上傳成品照
+            </button>
+            {canRegenerate && (
+              <button
+                type="button"
+                className={item}
+                disabled={pending || imageState === "pending"}
+                onClick={() => {
+                  setMenuOpen(false);
+                  regenerate();
+                }}
+              >
+                <RefreshCw className="size-5 text-muted-foreground" />
+                重新生成圖片
+              </button>
+            )}
+            <div className="my-1 border-t" />
+            <button
+              type="button"
+              className={`${item} text-destructive`}
+              onClick={() => {
+                setMenuOpen(false);
+                setConfirmOpen(true);
+              }}
+            >
+              <Trash2 className="size-5" />
+              刪除這道菜
+            </button>
+          </div>
+        </DrawerContent>
+      </Drawer>
 
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent>
@@ -111,6 +144,6 @@ export function DishActions({ dishId, householdId, canRegenerate, imageState }: 
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
   );
 }
