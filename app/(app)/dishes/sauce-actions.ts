@@ -165,3 +165,27 @@ export async function copySauceVersion(sourceVersionId: string, label: string): 
   refresh();
   return { ok: true, id: data };
 }
+
+/** 把醬料連上所有用到這段調料文字的菜；回傳連上的菜數 */
+export async function linkSauceToAll(sauceId: string, item: string): Promise<Result<{ linked: number }>> {
+  const { supabase } = await getSession();
+  const { data, error } = await supabase.rpc("link_sauce_to_all", { p_sauce: sauceId, p_item: item });
+  const fail = failure(error);
+  if (fail) return fail as { ok: false; error: string };
+  refresh();
+  return { ok: true, linked: data ?? 0 };
+}
+
+/** 把菜裡的調料升級成醬料：建立（AI 通用版）後連上所有用到這段文字的菜；已有同名醬料時直接連上 */
+export async function createSauceFromSeasoning(item: string): Promise<Result<{ linked: number; aiFailed: boolean }>> {
+  const parsed = sauceNameSchema.safeParse(item);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const { supabase, householdId } = await getSession();
+  const created = await createHouseholdSauce(supabase, householdId, parsed.data, generateSauceLists);
+  const sauceId = created.ok ? created.id : created.existingId;
+  if (!sauceId) return { ok: false, error: created.ok ? "儲存失敗，請稍後再試" : created.error };
+  const { data, error } = await supabase.rpc("link_sauce_to_all", { p_sauce: sauceId, p_item: item });
+  refresh();
+  if (error) return { ok: false, error: "醬料已建立，但連結失敗，可以再按一次「全部連上」" };
+  return { ok: true, linked: data ?? 0, aiFailed: created.ok && created.aiFailed };
+}

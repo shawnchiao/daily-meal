@@ -277,6 +277,9 @@ isOneToOne: false
 "link_sauce":
 { Args: { "p_dish": string,"p_replace"?: string,"p_required"?: boolean,"p_sauce": string }; Returns: undefined
                            },
+"link_sauce_to_all":
+{ Args: { "p_item": string,"p_sauce": string }; Returns: number
+                           },
 "rename_sauce":
 { Args: { "p_name": string,"p_sauce": string }; Returns: undefined
                            },

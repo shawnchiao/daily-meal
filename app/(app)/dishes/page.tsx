@@ -68,8 +68,8 @@ async function MenuContent({ searchParams }: { searchParams: SearchParams }) {
 
 async function SaucesContent() {
   const { supabase, householdId } = await getSession();
-  const { groups, sauces } = await listSauceLibrary(supabase, householdId);
-  return <SauceLibrary groups={groups} sauces={sauces} />;
+  const { groups, sauces, candidates } = await listSauceLibrary(supabase, householdId);
+  return <SauceLibrary groups={groups} sauces={sauces} candidates={candidates} />;
 }
 
 async function DishesContent() {

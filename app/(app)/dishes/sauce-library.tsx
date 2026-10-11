@@ -9,9 +9,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { cn } from "@/lib/utils";
-import { versionSummary, type LibraryGroup } from "@/lib/sauces/library";
+import { versionSummary, type LibraryGroup, type SeasoningCandidate } from "@/lib/sauces/library";
 import type { Sauce } from "@/lib/sauces/queries";
-import { createLibrarySauce, setDefaultVersion } from "./sauce-actions";
+import { createLibrarySauce, createSauceFromSeasoning, linkSauceToAll, setDefaultVersion } from "./sauce-actions";
 import { DeleteActions, EditVersionScreen, MenuButton, NewVersionScreen, RenameScreen, VersionContent } from "./sauce-screens";
 
 type View =
@@ -21,11 +21,11 @@ type View =
   | { kind: "edit-version"; sauceId: string; versionId: string }
   | { kind: "rename"; sauceId: string };
 
-type Props = { groups: LibraryGroup[]; sauces: Sauce[] };
+type Props = { groups: LibraryGroup[]; sauces: Sauce[]; candidates: SeasoningCandidate[] };
 type SetView = (v: View | null | ((prev: View | null) => View | null)) => void;
 
 /** 醬料分頁：依類別分組列出醬料，點開管理版本 */
-export function SauceLibrary({ groups, sauces }: Props) {
+export function SauceLibrary({ groups, sauces, candidates }: Props) {
   const [view, setView] = useState<View | null>(null);
   const sauce = view && "sauceId" in view ? sauces.find((s) => s.id === view.sauceId) : undefined;
   // 每份醬料在哪些菜在用（跨類別合併）
@@ -44,7 +44,7 @@ export function SauceLibrary({ groups, sauces }: Props) {
 
       {groups.length === 0 ? (
         <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-          還沒有醬料。可以在這裡新增，或在菜的頁面按「加入醬料」。
+          還沒有醬料。可以從下方「菜裡的調料」建立、按「新增醬料」，或在菜的頁面點調料加入。
         </p>
       ) : (
         groups.map((g) => (
@@ -74,6 +74,8 @@ export function SauceLibrary({ groups, sauces }: Props) {
           </section>
         ))
       )}
+
+      <SeasoningCandidates candidates={candidates} />
 
       <LibraryDrawer view={view} setView={setView} sauce={sauce} dishes={sauce ? dishesOf(sauce.id) : []} />
     </div>
@@ -250,5 +252,58 @@ function CreateView({ onDone }: { onDone: () => void }) {
         {pending ? "AI 產生通用版中…" : "新增"}
       </Button>
     </form>
+  );
+}
+
+const CANDIDATE_PREVIEW = 8;
+
+/** 菜裡的調料：任何調料都可以升級成醬料，建立後連上所有用到它的菜 */
+function SeasoningCandidates({ candidates }: { candidates: SeasoningCandidate[] }) {
+  const [showAll, setShowAll] = useState(false);
+  const [pending, startTransition] = useTransition();
+  const [busy, setBusy] = useState<string | null>(null);
+  if (candidates.length === 0) return null;
+  const shown = showAll ? candidates : candidates.slice(0, CANDIDATE_PREVIEW);
+
+  function run(c: SeasoningCandidate) {
+    setBusy(c.name);
+    startTransition(async () => {
+      const result = c.existingSauceId ? await linkSauceToAll(c.existingSauceId, c.name) : await createSauceFromSeasoning(c.name);
+      setBusy(null);
+      if (!result.ok) return void toast.error(result.error);
+      if ("aiFailed" in result && result.aiFailed) toast.warning("AI 沒有產生內容，可以點開醬料手動填寫通用版");
+      toast.success(`${c.existingSauceId ? "已連上" : "已建立"}${c.name}，${result.linked} 道菜已連結`);
+    });
+  }
+
+  return (
+    <section aria-label="菜裡的調料" className="space-y-2">
+      <div>
+        <h2 className="text-sm font-medium text-muted-foreground">菜裡的調料</h2>
+        <p className="text-xs text-muted-foreground">想細分品牌或做法時，可以把調料建立成醬料，用到它的菜會一起連上。</p>
+      </div>
+      <ul className="divide-y rounded-xl border bg-card">
+        {shown.map((c) => (
+          <li key={c.name} className="flex items-center gap-3 px-3 py-2">
+            <span className="min-w-0 flex-1 truncate">{c.name}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">{c.dishes.length} 道菜</span>
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label={`${c.existingSauceId ? "全部連上" : "建立"}「${c.name}」`}
+              disabled={pending}
+              onClick={() => run(c)}
+            >
+              {busy === c.name ? "處理中…" : c.existingSauceId ? "全部連上" : "建立"}
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {candidates.length > CANDIDATE_PREVIEW && !showAll && (
+        <Button variant="ghost" size="sm" className="w-full" onClick={() => setShowAll(true)}>
+          顯示全部（{candidates.length}）
+        </Button>
+      )}
+    </section>
   );
 }

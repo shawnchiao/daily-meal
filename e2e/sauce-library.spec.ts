@@ -40,7 +40,9 @@ test("分頁切換與分組：同一類別多份醬、一份醬多種用途、�
   await expect(salads.getByRole("button", { name: "和風醬" })).toContainText("2 道菜在用"); // 涼拌沙拉、涮涮鍋；已刪除的不算
   await expect(group(page, "沾醬").getByRole("button", { name: "和風醬" })).toBeVisible();
   await expect(group(page, "莎莎醬").getByRole("button", { name: "莎莎醬" })).toBeVisible();
-  await expect(page.getByRole("main").getByRole("heading", { level: 2 }).last()).toHaveText("還沒有菜在用");
+  // 「還沒有菜在用」是最後一組醬料，下面才是「菜裡的調料」
+  const headings = await page.getByRole("main").getByRole("heading", { level: 2 }).allTextContents();
+  expect(headings.slice(-2)).toEqual(["還沒有菜在用", "菜裡的調料"]);
   await expect(group(page, "還沒有菜在用").getByRole("button", { name: "黑胡椒汁" })).toBeVisible();
 });
 
@@ -102,4 +104,40 @@ test("分頁新增醬料（mock）：出現在還沒有菜在用並顯示通用�
   await expect(page.getByText("已經有同名的醬料")).toBeVisible();
   const { data } = await admin.from("sauces").select("id").eq("household_id", householdId);
   expect(data).toHaveLength(1);
+});
+
+test("菜裡的調料：建立後連上所有用到的菜且必要性照舊；已有同名醬料時全部連上；超過 8 項可以展開", async ({ page }) => {
+  const { householdId } = await newHousehold(page);
+  const [pork, tofu, egg, burrito, salsaRice] = await seedDishes(householdId, [
+    { name: "紅燒肉", seasonings: ["醬油", "冰糖", "八角", "蔥", "薑"] },
+    { name: "滷豆腐", seasonings: ["醬油", "五香粉", "蒜"] },
+    { name: "蕃茄炒蛋", seasonings: ["鹽"], optional_seasonings: ["醬油", "糖"] },
+    { name: "墨西哥捲餅", seasonings: ["莎莎醬"] },
+    { name: "莎莎醬炒飯", seasonings: ["莎莎醬", "白胡椒"] },
+  ]);
+  const { sauceId: salsa } = await seedSauce(burrito.id, "莎莎醬", { replace: "莎莎醬" });
+
+  await openLibrary(page);
+  const section = page.getByRole("region", { name: "菜裡的調料" });
+  await expect(section.getByRole("listitem").first()).toContainText("醬油");
+  await expect(section.getByRole("listitem").first()).toContainText("3 道菜");
+  await expect(section.getByRole("listitem")).toHaveCount(8);
+  await section.getByRole("button", { name: /顯示全部/ }).click();
+  // 醬油、冰糖、八角、蔥、薑、五香粉、蒜、鹽、糖、莎莎醬（炒飯仍是文字）、白胡椒
+  await expect(section.getByRole("listitem")).toHaveCount(11);
+
+  // 建立醬油：三道菜都連上，必要性照舊
+  await section.getByRole("button", { name: "建立「醬油」" }).click();
+  await expect(page.getByText("已建立醬油，3 道菜已連結")).toBeVisible();
+  const { data: soy } = await admin.from("sauces").select("id").eq("household_id", householdId).eq("name", "醬油").single();
+  const { data: links } = await admin.from("dish_sauces").select("dish_id, required").eq("sauce_id", soy!.id);
+  expect(new Map(links!.map((l) => [l.dish_id, l.required]))).toEqual(new Map([[pork.id, true], [tofu.id, true], [egg.id, false]]));
+  await expect(group(page, "醬油").getByRole("button", { name: "醬油" })).toBeVisible();
+
+  // 已有莎莎醬：全部連上，不建立新的
+  await section.getByRole("button", { name: "全部連上「莎莎醬」" }).click();
+  await expect(page.getByText("已連上莎莎醬，1 道菜已連結")).toBeVisible();
+  expect((await admin.from("dish_sauces").select("dish_id").eq("sauce_id", salsa)).data).toHaveLength(2);
+  expect((await admin.from("sauces").select("id").eq("household_id", householdId).eq("name", "莎莎醬")).data).toHaveLength(1);
+  expect((await admin.from("dishes").select("seasonings").eq("id", salsaRice.id).single()).data!.seasonings).toEqual(["白胡椒"]);
 });

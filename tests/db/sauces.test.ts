@@ -317,3 +317,29 @@ describe("createHouseholdSauce", () => {
     expect(dup).toEqual({ ok: false, error: "已經有同名的醬料", existingId: id });
   });
 });
+
+describe("link_sauce_to_all", () => {
+  it("連上所有用到同名文字的未刪除菜，必要性照舊，略過已連結與其他家庭的菜", async () => {
+    const { client: d } = await newUserClient();
+    const hh = (await d.rpc("create_household", { household_name: "全部連上" })).data as string;
+    const pork = await newDish(d, hh, { name: "紅燒肉", seasonings: ["醬油", "冰糖"] });
+    const tofu = await newDish(d, hh, { name: "滷豆腐", seasonings: ["醬油"] });
+    const egg = await newDish(d, hh, { name: "蕃茄炒蛋", optional_seasonings: ["醬油"] });
+    const gone = await newDish(d, hh, { name: "已刪除", seasonings: ["醬油"] });
+    await d.from("dishes").update({ deleted_at: new Date().toISOString() }).eq("id", gone);
+    const theirs = await newDish(c, household2, { name: "別家的菜", seasonings: ["醬油"] });
+
+    const { data: soy } = await d.rpc("create_household_sauce", { p_household: hh, p_name: "醬油", ...emptyLists });
+    await d.rpc("link_sauce", { p_dish: tofu, p_sauce: soy, p_replace: "醬油", p_required: null });
+
+    const { data: count, error } = await d.rpc("link_sauce_to_all", { p_sauce: soy, p_item: "醬油" });
+    expect(error).toBeNull();
+    expect(count).toBe(2); // 紅燒肉、蕃茄炒蛋；滷豆腐已連結、已刪除的不算
+    expect(await link(pork, soy)).toMatchObject({ required: true, item_name: "醬油" });
+    expect(await link(egg, soy)).toMatchObject({ required: false, item_name: "醬油" });
+    expect(await dishItems(pork)).toEqual({ seasonings: ["冰糖"], optional_seasonings: [] });
+    expect(await dishItems(egg)).toEqual({ seasonings: [], optional_seasonings: [] });
+    expect(await link(gone, soy)).toBeNull();
+    expect(await dishItems(theirs)).toEqual({ seasonings: ["醬油"], optional_seasonings: [] });
+  });
+});

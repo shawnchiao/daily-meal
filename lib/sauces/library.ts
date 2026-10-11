@@ -41,6 +41,29 @@ export function groupSauceLibrary(sauces: Sauce[], uses: SauceUse[]): LibraryGro
   return result;
 }
 
+export type SeasoningCandidate = { name: string; dishes: { id: string; name: string }[]; existingSauceId?: string };
+type DishSeasonings = { id: string; name: string; seasonings: string[]; optional_seasonings: string[] };
+
+/**
+ * 菜裡所有的調料文字（必備與可加），可以升級成醬料：依使用的菜數由多到少、再依名稱排序；
+ * 家裡已有同名醬料（trim、不分大小寫）時標記 existingSauceId。傳入的菜只能是未刪除的。
+ */
+export function seasoningCandidates(dishes: DishSeasonings[], sauces: Pick<Sauce, "id" | "name">[]): SeasoningCandidate[] {
+  const key = (n: string) => n.trim().toLowerCase();
+  const byName = new Map<string, SeasoningCandidate>();
+  for (const d of dishes) {
+    for (const item of new Set([...d.seasonings, ...d.optional_seasonings])) {
+      const c = byName.get(item) ?? { name: item, dishes: [] };
+      c.dishes.push({ id: d.id, name: d.name });
+      byName.set(item, c);
+    }
+  }
+  const existing = new Map(sauces.map((s) => [key(s.name), s.id]));
+  return [...byName.values()]
+    .map((c) => (existing.has(key(c.name)) ? { ...c, existingSauceId: existing.get(key(c.name)) } : c))
+    .sort((a, b) => b.dishes.length - a.dishes.length || a.name.localeCompare(b.name, "zh-Hant"));
+}
+
 /** 預設版本的內容摘要：先必備再可加，食材在前 */
 export function versionSummary(v: SauceVersion, max = 6): string {
   const items = [...v.ingredients, ...v.seasonings, ...v.optional_ingredients, ...v.optional_seasonings];
@@ -48,9 +71,12 @@ export function versionSummary(v: SauceVersion, max = 6): string {
   return items.length > max ? `${items.slice(0, max).join("、")}…` : items.join("、");
 }
 
-/** 醬料分頁：家裡所有醬料（含版本、不重複的使用菜數）與未刪除菜的連結，已分組 */
-export async function listSauceLibrary(supabase: Client, householdId: string): Promise<{ groups: LibraryGroup[]; sauces: Sauce[] }> {
-  const [{ data: sauceRows, error }, { data: useRows }] = await Promise.all([
+/** 醬料分頁：家裡所有醬料（含版本、不重複的使用菜數）、依類別的分組，以及菜裡可以升級成醬料的調料 */
+export async function listSauceLibrary(
+  supabase: Client,
+  householdId: string,
+): Promise<{ groups: LibraryGroup[]; sauces: Sauce[]; candidates: SeasoningCandidate[] }> {
+  const [{ data: sauceRows, error }, { data: useRows }, { data: dishRows }] = await Promise.all([
     supabase
       .from("sauces")
       .select(
@@ -62,6 +88,11 @@ export async function listSauceLibrary(supabase: Client, householdId: string): P
       .select("sauce_id, item_name, dishes!inner(id, name, household_id)")
       .eq("dishes.household_id", householdId)
       .is("dishes.deleted_at", null),
+    supabase
+      .from("dishes")
+      .select("id, name, seasonings, optional_seasonings")
+      .eq("household_id", householdId)
+      .is("deleted_at", null),
   ]);
   if (error) throw error;
   const uses: SauceUse[] = (useRows ?? []).map((r) => ({ sauceId: r.sauce_id, itemName: r.item_name, dish: { id: r.dishes.id, name: r.dishes.name } }));
@@ -84,5 +115,5 @@ export async function listSauceLibrary(supabase: Client, householdId: string): P
       })),
     usage: usage.get(s.id)?.size ?? 0,
   }));
-  return { groups: groupSauceLibrary(sauces, uses), sauces };
+  return { groups: groupSauceLibrary(sauces, uses), sauces, candidates: seasoningCandidates(dishRows ?? [], sauces) };
 }
