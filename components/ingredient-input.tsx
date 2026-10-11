@@ -12,6 +12,8 @@ type Props = {
   onChange: (value: { required: string[]; optional: string[] }) => void;
   label?: string;
   placeholder?: string;
+  /** 以刪除線顯示的項目（例如儲存後會被醬料取代的調料） */
+  struck?: string[];
 };
 
 /** 食材或調料的 chip：實心為必備、虛線為可加；點 chip 切換，× 刪除，新加入的為必備 */
@@ -21,6 +23,7 @@ export function IngredientInput({
   optional,
   onChange,
   label = "食材",
+  struck = [],
   placeholder = "輸入後按 Enter，例如：雞腿",
 }: Props) {
   const [draft, setDraft] = useState("");
@@ -64,6 +67,7 @@ export function IngredientInput({
                   isOptional
                     ? "border-dashed border-muted-foreground/50 bg-background text-muted-foreground"
                     : "border-transparent bg-secondary text-secondary-foreground",
+                  struck.includes(name) && "line-through opacity-60",
                 )}
               >
                 <button

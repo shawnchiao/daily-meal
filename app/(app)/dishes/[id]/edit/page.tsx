@@ -25,7 +25,7 @@ export default function EditDishPage({ params }: PageProps<"/dishes/[id]/edit">)
 async function EditContent({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { supabase, householdId } = await getSession();
-  const [dish, methods, { links }] = await Promise.all([
+  const [dish, methods, { links, sauces }] = await Promise.all([
     getDish(supabase, id),
     listMethods(supabase, householdId),
     getDishSauces(supabase, householdId, id),
@@ -43,6 +43,8 @@ async function EditContent({ params }: { params: Promise<{ id: string }> }) {
         methodOptions={methods}
         dishId={dish.id}
         sauceLabels={links.map((l) => l.label)}
+        sauces={sauces}
+        linkedSauceIds={links.map((l) => l.sauce.id)}
         initial={{
           name: dish.name,
           protein: dish.protein,

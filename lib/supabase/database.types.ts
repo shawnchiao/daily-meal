@@ -241,8 +241,14 @@ isOneToOne: false
                 }
           }
           Functions: {
-            "create_household":
+            "copy_sauce_version":
+{ Args: { "p_label": string,"p_source": string }; Returns: string
+                           },
+"create_household":
 { Args: { "household_name"?: string }; Returns: string
+                           },
+"create_household_sauce":
+{ Args: { "p_household": string,"p_ingredients": (string)[],"p_name": string,"p_optional_ingredients": (string)[],"p_optional_seasonings": (string)[],"p_seasonings": (string)[] }; Returns: string
                            },
 "create_sauce":
 { Args: { "p_dish": string,"p_ingredients": (string)[],"p_name": string,"p_optional_ingredients": (string)[],"p_optional_seasonings": (string)[],"p_replace"?: string,"p_required"?: boolean,"p_seasonings": (string)[] }; Returns: string

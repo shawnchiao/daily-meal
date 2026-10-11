@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { sauceLabel } from "@/lib/sauces/schema";
 import type { DishSauce, Sauce } from "@/lib/sauces/queries";
 import { SauceDrawer, type DrawerView } from "./sauce-drawer";
-import { setDishSauceRequired, setDishSauceVersion, swapDishSauce, unlinkSauce } from "./sauce-actions";
+import { VersionContent } from "../sauce-screens";
+import { setDishSauceRequired, setDishSauceVersion, swapDishSauce, unlinkSauce } from "../sauce-actions";
 
 type Props = {
   dishId: string;
@@ -66,6 +67,7 @@ export function SeasoningsSection({ dishId, seasonings, optionalSeasonings, link
     <button
       key={l.sauce.id}
       type="button"
+      aria-haspopup="dialog"
       onClick={() => setView({ kind: "main", sauceId: l.sauce.id })}
       className="inline-flex items-center gap-0.5 rounded-full border border-primary/30 bg-primary/5 px-2 py-0.5 align-baseline text-sm"
     >
@@ -76,7 +78,19 @@ export function SeasoningsSection({ dishId, seasonings, optionalSeasonings, link
 
   const line = (texts: string[], sauceLinks: DishSauce[]) => (
     <span className="inline-flex flex-wrap items-center gap-x-1 gap-y-1">
-      {texts.length > 0 && <span>{texts.join("、")}</span>}
+      {texts.map((t, i) => (
+        <span key={t}>
+          <button
+            type="button"
+            aria-label={`把「${t}」連到醬料`}
+            onClick={() => setView({ kind: "add", replace: t })}
+            className="underline decoration-muted-foreground/40 decoration-dotted underline-offset-4"
+          >
+            {t}
+          </button>
+          {i < texts.length - 1 && "、"}
+        </span>
+      ))}
       {texts.length > 0 && sauceLinks.length > 0 && <span>、</span>}
       {sauceLinks.map(chip)}
     </span>
@@ -116,6 +130,7 @@ export function SeasoningsSection({ dishId, seasonings, optionalSeasonings, link
         dishId={dishId}
         view={view}
         onViewChange={setView}
+        onViewUpdate={setView}
         links={optimistic}
         sauces={sauces}
         seasonings={seasonings}
@@ -123,33 +138,5 @@ export function SeasoningsSection({ dishId, seasonings, optionalSeasonings, link
         onCommit={commit}
       />
     </>
-  );
-}
-
-/** 版本的四個清單與備註（小字） */
-export function VersionContent({ version }: { version: DishSauce["version"] }) {
-  const rows: [string, string[]][] = [
-    ["食材", version.ingredients],
-    ["可加食材", version.optional_ingredients],
-    ["調料", version.seasonings],
-    ["可加調料", version.optional_seasonings],
-  ];
-  const filled = rows.filter(([, items]) => items.length > 0);
-  if (filled.length === 0 && !version.notes) return <p className="text-muted-foreground">還沒有內容</p>;
-  return (
-    <dl className="grid grid-cols-[4.5rem_1fr] gap-x-2 text-muted-foreground">
-      {filled.map(([label, items]) => (
-        <div key={label} className="contents">
-          <dt>{label}</dt>
-          <dd className="text-foreground">{items.join("、")}</dd>
-        </div>
-      ))}
-      {version.notes && (
-        <>
-          <dt>備註</dt>
-          <dd className="whitespace-pre-wrap text-foreground">{version.notes}</dd>
-        </>
-      )}
-    </dl>
   );
 }

@@ -125,7 +125,7 @@ test.describe("加入、切換與移除", () => {
     await seasonings(page).getByRole("button", { name: "沙拉醬 → 凱薩醬" }).click();
     await drawer(page).getByRole("button", { name: "移除醬料" }).click();
     await expect(seasonings(page).getByText("可加：")).toContainText("沙拉醬");
-    await expect(seasonings(page).getByRole("button")).toHaveCount(0);
+    await expect(seasonings(page).locator("button[aria-haspopup]")).toHaveCount(0);
     await expect.poll(async () => (await dishRow(salad.id)).optional_seasonings).toEqual(["沙拉醬"]);
 
     // 移除後醬料仍可在其他菜選到
@@ -207,6 +207,7 @@ test.describe("建立與編輯", () => {
     await drawer(page).getByRole("button", { name: "建立版本" }).click();
 
     // 建立後直接進入編輯，加入必備調料「奶油」
+    await expect(drawer(page).getByRole("button", { name: "儲存版本" })).toBeVisible();
     await expect(drawer(page).getByLabel("版本名稱")).toHaveValue("阿基師版");
     await drawer(page).getByRole("textbox", { name: "調料" }).fill("奶油、");
     await expect(drawer(page).getByRole("button", { name: "奶油（必備），點一下切換" })).toBeVisible();
@@ -306,11 +307,11 @@ test.describe("刪除", () => {
 
     await drawer(page).getByRole("button", { name: "刪除醬料「黑胡椒汁」" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "刪除" }).click();
-    await expect(seasonings(page).getByRole("button")).toHaveCount(0);
+    await expect(seasonings(page).locator("button[aria-haspopup]")).toHaveCount(0);
     await expect(seasonings(page)).toContainText("黑胡椒汁");
     await openDish(page, b.id);
     await expect(seasonings(page).getByText("可加：")).toContainText("醬汁");
-    await expect(seasonings(page).getByRole("button")).toHaveCount(0);
+    await expect(seasonings(page).locator("button[aria-haspopup]")).toHaveCount(0);
   });
 });
 
@@ -353,7 +354,7 @@ test.describe("編輯頁與 AI 重新判斷", () => {
     await page.getByRole("button", { name: "AI 重新判斷" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "重新判斷" }).click();
     await expect(page.getByText("已重新判斷，確認後記得儲存")).toBeVisible();
-    await expect(page.getByText("儲存後會移除這些醬料連結")).toBeVisible();
+    await expect(page.getByText("儲存後會移除原本的醬料連結")).toBeVisible();
     await openDish(page, salad.id);
     expect(await linkRow(salad.id)).toHaveLength(1);
 
@@ -378,5 +379,83 @@ test.describe("編輯頁與 AI 重新判斷", () => {
     await page.getByRole("button", { name: "AI 重新判斷" }).click();
     await expect(page.getByText("已重新判斷，確認後記得儲存")).toBeVisible();
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  });
+});
+
+test("點調料文字直接加入醬料：預先選好取代這一項", async ({ page }) => {
+  const { householdId } = await newHousehold(page);
+  const [salad, other] = await seedDishes(householdId, [
+    { name: "涼拌沙拉", seasonings: ["鹽", "沙拉醬"] },
+    { name: "生菜捲" },
+  ]);
+  await seedSauce(other.id, "和風醬");
+
+  await openDish(page, salad.id);
+  await seasonings(page).getByRole("button", { name: "把「沙拉醬」連到醬料" }).click();
+  await drawer(page).getByRole("button", { name: "和風醬" }).click();
+  await expect(drawer(page).getByRole("radio", { name: /取代「沙拉醬」/ })).toHaveAttribute("aria-checked", "true");
+  await drawer(page).getByRole("button", { name: "加入", exact: true }).click();
+  await expect(seasonings(page).getByRole("button", { name: "沙拉醬 → 和風醬" })).toBeVisible();
+  expect((await dishRow(salad.id)).seasonings).toEqual(["鹽"]);
+});
+
+
+test.describe("編輯頁加入醬料", () => {
+  test("加入後顯示儲存後連結與刪除線，儲存前不連結；儲存後連結；不儲存就沒有連結", async ({ page }) => {
+    const { householdId } = await newHousehold(page);
+    const [salad, other] = await seedDishes(householdId, [
+      { name: "涼拌沙拉", seasonings: ["沙拉醬", "鹽"] },
+      { name: "生菜捲" },
+    ]);
+    await seedSauce(other.id, "和風醬");
+    const editUrl = `/dishes/${salad.id}/edit`;
+
+    // 不儲存就離開
+    await page.goto(editUrl);
+    await page.waitForLoadState("networkidle");
+    await page.getByRole("button", { name: "加入醬料" }).click();
+    await drawer(page).getByRole("button", { name: "和風醬" }).click();
+    await drawer(page).getByRole("radio", { name: /取代「沙拉醬」/ }).click();
+    await drawer(page).getByRole("button", { name: "加入", exact: true }).click();
+    const sauces = page.getByLabel("醬料", { exact: true });
+    await expect(sauces).toContainText("沙拉醬 → 和風醬");
+    await expect(sauces).toContainText("儲存後連結");
+    await expect(page.getByRole("button", { name: "沙拉醬（必備），點一下切換" }).locator("..")).toHaveClass(/line-through/);
+    expect(await linkRow(salad.id)).toHaveLength(0);
+    await openDish(page, salad.id);
+    expect(await linkRow(salad.id)).toHaveLength(0);
+    await expect(seasonings(page)).toContainText("沙拉醬");
+
+    // 儲存
+    await page.goto(editUrl);
+    await page.waitForLoadState("networkidle");
+    await page.getByRole("button", { name: "加入醬料" }).click();
+    await drawer(page).getByRole("button", { name: "和風醬" }).click();
+    await drawer(page).getByRole("radio", { name: /取代「沙拉醬」/ }).click();
+    await drawer(page).getByRole("button", { name: "加入", exact: true }).click();
+    await page.getByRole("button", { name: "儲存" }).click();
+    await expect(page).toHaveURL(new RegExp(`/dishes/${salad.id}$`));
+    await expect(seasonings(page).getByRole("button", { name: "沙拉醬 → 和風醬" })).toBeVisible();
+    expect((await dishRow(salad.id)).seasonings).toEqual(["鹽"]);
+  });
+
+  test("在編輯頁新增全新的醬料並儲存後，菜頁面顯示它，醬料分頁的類別底下也有它", async ({ page }) => {
+    const { householdId } = await newHousehold(page);
+    const [caesar] = await seedDishes(householdId, [{ name: "凱撒沙拉", seasonings: ["沙拉醬"] }]);
+
+    await page.goto(`/dishes/${caesar.id}/edit`);
+    await page.waitForLoadState("networkidle");
+    await page.getByRole("button", { name: "加入醬料" }).click();
+    await drawer(page).getByLabel("新增醬料").fill("油醋醬 A");
+    await drawer(page).getByRole("button", { name: "下一步" }).click();
+    await drawer(page).getByRole("radio", { name: /取代「沙拉醬」/ }).click();
+    await drawer(page).getByRole("button", { name: "加入", exact: true }).click();
+    await expect(page.getByLabel("醬料", { exact: true })).toContainText("沙拉醬 → 油醋醬 A");
+    await page.getByRole("button", { name: "儲存" }).click();
+    await expect(page).toHaveURL(new RegExp(`/dishes/${caesar.id}$`));
+    await expect(seasonings(page).getByRole("button", { name: "沙拉醬 → 油醋醬 A" })).toBeVisible();
+
+    await page.goto("/dishes?tab=sauces");
+    await expect(page.getByRole("region", { name: "沙拉醬", exact: true }).getByRole("button", { name: "油醋醬 A" })).toBeVisible();
   });
 });

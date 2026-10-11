@@ -240,3 +240,80 @@ describe("createSauceForDish", () => {
     expect(dup).toEqual({ ok: false, error: "已經有同名的醬料", existingId: id });
   });
 });
+
+describe("醬料分頁的建立與複製", () => {
+  it("create_household_sauce 建立通用版且不連結任何菜；同名被拒絕；其他家庭不能建立到這個家庭", async () => {
+    const { data: id, error } = await a.rpc("create_household_sauce", {
+      p_household: household1,
+      p_name: "油醋醬 A",
+      p_ingredients: [],
+      p_optional_ingredients: [],
+      p_seasonings: ["橄欖油", "紅酒醋"],
+      p_optional_seasonings: [],
+    });
+    expect(error).toBeNull();
+    const { data: sauce } = await a
+      .from("sauces")
+      .select("default_version_id, sauce_versions!sauce_versions_sauce_id_fkey(id, label, seasonings)")
+      .eq("id", id)
+      .single();
+    expect(sauce!.sauce_versions).toEqual([{ id: sauce!.default_version_id, label: "通用版", seasonings: ["橄欖油", "紅酒醋"] }]);
+    expect((await admin.from("dish_sauces").select("dish_id").eq("sauce_id", id)).data).toHaveLength(0);
+
+    const dup = await a.rpc("create_household_sauce", { p_household: household1, p_name: "油醋醬 a ", ...emptyLists });
+    expect(dup.error?.message).toContain("sauce_exists");
+    const foreign = await c.rpc("create_household_sauce", { p_household: household1, p_name: "入侵醬", ...emptyLists });
+    expect(foreign.error).not.toBeNull();
+    expect((await admin.from("sauces").select("id").eq("name", "入侵醬")).data).toHaveLength(0);
+  });
+
+  it("copy_sauce_version 只複製，不改任何連結", async () => {
+    const dish = await newDish(a, household1, { name: "油醋沙拉" });
+    const { sauce, version } = await createSauce(dish, "巴薩米克醬", { p_seasonings: ["巴薩米克醋"] });
+    const { data: copy, error } = await a.rpc("copy_sauce_version", { p_source: version, p_label: "少糖版" });
+    expect(error).toBeNull();
+    const { data: v } = await a.from("sauce_versions").select("label, seasonings").eq("id", copy).single();
+    expect(v).toEqual({ label: "少糖版", seasonings: ["巴薩米克醋"] });
+    expect((await link(dish, sauce))!.version_id).toBe(version);
+  });
+});
+
+describe("listSauceLibrary", () => {
+  it("已刪除的菜不出現在任何類別；使用數為不重複的菜數", async () => {
+    const { listSauceLibrary } = await import("@/lib/sauces/library");
+    const { client: d } = await newUserClient();
+    const hh = (await d.rpc("create_household", { household_name: "分頁測試" })).data as string;
+    const salad = await newDish(d, hh, { name: "涼拌沙拉", seasonings: ["沙拉醬"] });
+    const hotpot = await newDish(d, hh, { name: "涮涮鍋", seasonings: ["沾醬"] });
+    const gone = await newDish(d, hh, { name: "已刪除", seasonings: ["醬汁"] });
+    const { data: wafu } = await d.rpc("create_sauce", { p_dish: salad, p_name: "和風醬", ...emptyLists, p_replace: "沙拉醬", p_required: true });
+    await d.rpc("link_sauce", { p_dish: hotpot, p_sauce: wafu, p_replace: "沾醬", p_required: true });
+    await d.rpc("link_sauce", { p_dish: gone, p_sauce: wafu, p_replace: "醬汁", p_required: true });
+    await d.from("dishes").update({ deleted_at: new Date().toISOString() }).eq("id", gone);
+    await d.rpc("create_household_sauce", { p_household: hh, p_name: "黑胡椒汁", ...emptyLists });
+
+    const { groups, sauces } = await listSauceLibrary(d as never, hh);
+    expect(groups.map((g) => [g.category, g.sauces.map((s) => s.name)])).toEqual([
+      ["沙拉醬", ["和風醬"]],
+      ["沾醬", ["和風醬"]],
+      ["還沒有菜在用", ["黑胡椒汁"]],
+    ].sort((x, y) => (x[0] === "還沒有菜在用" ? 1 : y[0] === "還沒有菜在用" ? -1 : (x[0] as string).localeCompare(y[0] as string, "zh-Hant"))));
+    expect(sauces.find((s) => s.id === wafu)!.usage).toBe(2);
+  });
+});
+
+describe("createHouseholdSauce", () => {
+  it("AI 失敗時仍建立空白通用版且不連結任何菜；同名時回傳既有醬料的 id", async () => {
+    const { createHouseholdSauce } = await import("@/lib/sauces/create");
+    const failing = async () => {
+      throw new Error("timeout");
+    };
+    const r = await createHouseholdSauce(a as never, household1, "XO 醬", failing);
+    expect(r).toMatchObject({ ok: true, aiFailed: true });
+    const id = (r as { id: string }).id;
+    expect((await a.from("sauce_versions").select("label, seasonings").eq("sauce_id", id).single()).data).toEqual({ label: "通用版", seasonings: [] });
+    expect((await admin.from("dish_sauces").select("dish_id").eq("sauce_id", id)).data).toHaveLength(0);
+    const dup = await createHouseholdSauce(a as never, household1, "xo 醬", failing);
+    expect(dup).toEqual({ ok: false, error: "已經有同名的醬料", existingId: id });
+  });
+});

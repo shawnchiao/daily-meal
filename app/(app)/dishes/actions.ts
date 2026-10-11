@@ -52,7 +52,13 @@ export async function createDish(
   return { ok: true, id: data.id };
 }
 
-export async function updateDish(id: string, input: DishInput, options: { clearSauces?: boolean } = {}): Promise<Result> {
+type SauceLinkInput = { sauceId: string; replace: string | null; required: boolean };
+
+export async function updateDish(
+  id: string,
+  input: DishInput,
+  options: { clearSauces?: boolean; links?: SauceLinkInput[] } = {},
+): Promise<Result> {
   const parsed = parseInput(input);
   if (!parsed.ok) return parsed;
   const { supabase, householdId } = await getSession();
@@ -68,6 +74,17 @@ export async function updateDish(id: string, input: DishInput, options: { clearS
   if (options.clearSauces) {
     const { error: unlinkError } = await supabase.from("dish_sauces").delete().eq("dish_id", id);
     if (unlinkError) return { ok: false, error: "醬料連結移除失敗，請再儲存一次" };
+  }
+  // 編輯頁加入的醬料：在菜更新後才連結，由 link_sauce 移除被取代的調料文字
+  for (const link of options.links ?? []) {
+    const { error: linkError } = await supabase.rpc("link_sauce", {
+      p_dish: id,
+      p_sauce: link.sauceId,
+      p_replace: link.replace ?? undefined,
+      p_required: link.required,
+    });
+    // 重新儲存時已連結的會撞到主鍵，視為成功
+    if (linkError && linkError.code !== "23505") return { ok: false, error: "醬料連結失敗，請再儲存一次" };
   }
   refresh();
   return { ok: true };

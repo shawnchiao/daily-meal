@@ -56,7 +56,7 @@
 |---|---|
 | `create_household_sauce(p_household, p_name, 四個清單)` | 新增：建醬料與通用版、設為預設，不連結任何菜；同名時丟 `sauce_exists` |
 | `create_sauce(p_dish, …)` | 改為呼叫 `create_household_sauce` 後再 `link_sauce`，行為不變 |
-| `create_sauce_version(p_dish default null, p_source, p_label)` | `p_dish` 為 null 時只複製，不改任何連結 |
+| `copy_sauce_version(p_source, p_label)` | 新增：以 `p_dish = null` 呼叫既有的 `create_sauce_version`，只複製、不改任何連結（Postgres 不允許只替第一個參數設預設值，所以用包裝函式，型別也比較乾淨） |
 
 - `create_household_sauce` 依靠 `sauces` 的 RLS `with check` 確認呼叫者是該家庭成員，不另外檢查。
 - 伺服器端的 `createSauceForDish` 拆出共用的「同名檢查＋AI 產生通用版」，新增 `createLibrarySauce(name)` action 給醬料分頁與編輯頁用。

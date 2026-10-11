@@ -26,6 +26,10 @@ import type { DishInput } from "@/lib/dishes/schema";
 import { createDish, enrichDishInput, updateDish } from "@/app/(app)/dishes/actions";
 import { uploadDishPhoto } from "@/lib/dishes/upload-photo";
 import { cn } from "@/lib/utils";
+import { sauceLabel } from "@/lib/sauces/schema";
+import type { Sauce } from "@/lib/sauces/queries";
+import { AddSauceFlow, type PendingSauce } from "@/app/(app)/dishes/sauce-screens";
+import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 
 type Props = {
   householdId: string;
@@ -34,6 +38,9 @@ type Props = {
   dishId?: string;
   /** 這道菜連結的醬料標籤（編輯時顯示，不能在這裡修改） */
   sauceLabels?: string[];
+  /** 家裡所有的醬料與這道菜已連結的醬料（編輯頁加入醬料用） */
+  sauces?: Sauce[];
+  linkedSauceIds?: string[];
 };
 
 const EMPTY: DishInput = {
@@ -52,7 +59,15 @@ const EMPTY: DishInput = {
   nutrition: null,
 };
 
-export function DishForm({ householdId, methodOptions, initial, dishId, sauceLabels = [] }: Props) {
+export function DishForm({
+  householdId,
+  methodOptions,
+  initial,
+  dishId,
+  sauceLabels = [],
+  sauces = [],
+  linkedSauceIds = [],
+}: Props) {
   const router = useRouter();
   const isEdit = Boolean(dishId);
   const [form, setForm] = useState<DishInput>(initial ?? EMPTY);
@@ -67,6 +82,14 @@ export function DishForm({ householdId, methodOptions, initial, dishId, sauceLab
   // 有醬料連結時，重新判斷前先確認；確認後儲存會移除所有連結
   const [confirmRejudge, setConfirmRejudge] = useState(false);
   const [clearSauces, setClearSauces] = useState(false);
+  // 編輯頁加入的醬料：儲存時才連結
+  const [pendingSauces, setPendingSauces] = useState<PendingSauce[]>([]);
+  const [addingSauce, setAddingSauce] = useState(false);
+  const pendingLabel = (p: PendingSauce) => {
+    const s = sauces.find((x) => x.id === p.sauceId);
+    const def = s?.versions.find((v) => v.id === s.defaultVersionId)?.label ?? "通用版";
+    return sauceLabel(p.replace ?? p.name, s?.name ?? p.name, def);
+  };
 
   const set = <K extends keyof DishInput>(key: K, value: DishInput[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
@@ -145,7 +168,14 @@ export function DishForm({ householdId, methodOptions, initial, dishId, sauceLab
   function save() {
     startSave(async () => {
       if (isEdit) {
-        const result = await updateDish(dishId!, form, { clearSauces });
+        // 被取代的調料若已從表單刪掉，改為不取代，沿用原本的必備或可加
+        const present = new Set([...form.seasonings, ...form.optional_seasonings]);
+        const links = pendingSauces.map((p) => ({
+          sauceId: p.sauceId,
+          replace: p.replace && present.has(p.replace) ? p.replace : null,
+          required: p.required,
+        }));
+        const result = await updateDish(dishId!, form, { clearSauces, links });
         if (!result.ok) return void toast.error(result.error);
         toast.success("已儲存");
         router.push(`/dishes/${dishId}`);
@@ -289,25 +319,53 @@ export function DishForm({ householdId, methodOptions, initial, dishId, sauceLab
           onChange={({ required, optional }) =>
             setForm((f) => ({ ...f, seasonings: required, optional_seasonings: optional }))
           }
+          struck={pendingSauces.flatMap((p) => (p.replace ? [p.replace] : []))}
         />
-        {sauceLabels.length > 0 && (
-          <div className="space-y-1" aria-label="醬料">
-            <ul className="flex flex-wrap gap-1.5">
-              {sauceLabels.map((label) => (
-                <li
-                  key={label}
-                  className={cn(
-                    "rounded-full border border-primary/30 bg-primary/5 px-2.5 py-1 text-sm",
-                    clearSauces && "text-muted-foreground line-through",
-                  )}
-                >
-                  {label}
-                </li>
-              ))}
-            </ul>
-            <p className="text-xs text-muted-foreground">
-              {clearSauces ? "儲存後會移除這些醬料連結" : "醬料在菜的頁面管理"}
-            </p>
+        {isEdit && (
+          <div className="space-y-1.5" aria-label="醬料">
+            {sauceLabels.length + pendingSauces.length > 0 && (
+              <ul className="flex flex-wrap gap-1.5">
+                {sauceLabels.map((label) => (
+                  <li
+                    key={label}
+                    className={cn(
+                      "rounded-full border border-primary/30 bg-primary/5 px-2.5 py-1 text-sm",
+                      clearSauces && "text-muted-foreground line-through",
+                    )}
+                  >
+                    {label}
+                  </li>
+                ))}
+                {pendingSauces.map((p) => (
+                  <li
+                    key={p.sauceId}
+                    className="flex items-center rounded-full border border-dashed border-primary/40 bg-primary/5 pl-2.5 text-sm"
+                  >
+                    {pendingLabel(p)}
+                    <span className="ml-1 text-xs text-muted-foreground">儲存後連結</span>
+                    <button
+                      type="button"
+                      aria-label={`取消加入 ${p.name}`}
+                      onClick={() => setPendingSauces((ps) => ps.filter((x) => x.sauceId !== p.sauceId))}
+                      className="mx-1 flex size-6 items-center justify-center rounded-full hover:bg-background/60"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setAddingSauce(true)}>
+                <Plus />
+                加入醬料
+              </Button>
+              {sauceLabels.length > 0 && (
+                <span className="text-xs text-muted-foreground">
+                  {clearSauces ? "儲存後會移除原本的醬料連結" : "已連結的醬料在菜的頁面管理"}
+                </span>
+              )}
+            </div>
           </div>
         )}
       </div>
@@ -377,6 +435,28 @@ export function DishForm({ householdId, methodOptions, initial, dishId, sauceLab
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {isEdit && (
+        <Drawer open={addingSauce} onOpenChange={setAddingSauce}>
+          <DrawerContent>
+            <DrawerHeader>
+              <DrawerTitle>加入醬料</DrawerTitle>
+            </DrawerHeader>
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
+              {addingSauce && (
+                <AddSauceFlow
+                  mode="deferred"
+                  sauces={sauces}
+                  excludeIds={[...linkedSauceIds, ...pendingSauces.map((p) => p.sauceId)]}
+                  seasonings={form.seasonings.filter((s) => !pendingSauces.some((p) => p.replace === s))}
+                  optionalSeasonings={form.optional_seasonings.filter((s) => !pendingSauces.some((p) => p.replace === s))}
+                  onPick={(pick) => setPendingSauces((ps) => [...ps, pick])}
+                  onDone={() => setAddingSauce(false)}
+                />
+              )}
+            </div>
+          </DrawerContent>
+        </Drawer>
+      )}
     </form>
   );
 }

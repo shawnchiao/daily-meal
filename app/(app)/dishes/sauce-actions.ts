@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { getSession } from "@/lib/auth/session";
 import { parseVersionInput, sauceNameSchema, versionLabelSchema, type VersionInput } from "@/lib/sauces/schema";
-import { createSauceForDish, type CreateSauceResult } from "@/lib/sauces/create";
+import { createHouseholdSauce, createSauceForDish, type CreateSauceResult } from "@/lib/sauces/create";
 import { generateSauceLists } from "@/lib/ai/sauce";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -142,4 +142,26 @@ export async function createSauce(
   );
   if (result.ok) refresh();
   return result;
+}
+
+/** 新增不連結任何菜的醬料（醬料分頁與編輯頁使用）；同名時回傳既有醬料的 id */
+export async function createLibrarySauce(name: string): Promise<CreateSauceResult> {
+  const parsed = sauceNameSchema.safeParse(name);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const { supabase, householdId } = await getSession();
+  const result = await createHouseholdSauce(supabase, householdId, parsed.data, generateSauceLists);
+  if (result.ok) refresh();
+  return result;
+}
+
+/** 從醬料分頁複製版本：只複製，不改任何菜的連結 */
+export async function copySauceVersion(sourceVersionId: string, label: string): Promise<Result<{ id: string }>> {
+  const parsed = versionLabelSchema.safeParse(label);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const { supabase } = await getSession();
+  const { data, error } = await supabase.rpc("copy_sauce_version", { p_source: sourceVersionId, p_label: parsed.data });
+  const fail = failure(error, "已經有同名的版本");
+  if (fail || !data) return (fail as { ok: false; error: string }) ?? { ok: false, error: "儲存失敗，請稍後再試" };
+  refresh();
+  return { ok: true, id: data };
 }
