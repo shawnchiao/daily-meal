@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Check, ChevronLeft } from "lucide-react";
+import { Check, ChevronLeft, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,6 +28,7 @@ import {
   deleteSauceVersion,
   linkSauce,
   renameSauce,
+  setDefaultVersion,
   updateSauceVersion,
 } from "./sauce-actions";
 
@@ -91,6 +92,111 @@ export function VersionContent({ version }: { version: SauceVersion }) {
   );
 }
 
+/** 版本一排 chip，最後一個「＋」新增版本 */
+export function VersionChips({
+  sauce,
+  selectedId,
+  onSelect,
+  onNew,
+}: {
+  sauce: Sauce;
+  selectedId: string;
+  onSelect: (versionId: string) => void;
+  onNew: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      <div role="radiogroup" aria-label="版本" className="contents">
+        {sauce.versions.map((v) => {
+          const selected = v.id === selectedId;
+          return (
+            <button
+              key={v.id}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              onClick={() => onSelect(v.id)}
+              className={cn(
+                "h-10 rounded-full border px-3.5 text-sm transition-colors",
+                selected ? "border-foreground bg-foreground font-semibold text-background" : "bg-card hover:bg-muted",
+              )}
+            >
+              {v.label}
+              {v.id === sauce.defaultVersionId && (
+                <span className={cn("ml-1 text-xs", selected ? "text-background/80" : "text-muted-foreground")}>預設</span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      <button
+        type="button"
+        aria-label="新增版本"
+        onClick={onNew}
+        className="flex size-10 items-center justify-center rounded-full border border-dashed text-muted-foreground hover:bg-muted"
+      >
+        <Plus className="size-4" />
+      </button>
+    </div>
+  );
+}
+
+/** 選到的版本內容，下方是這個版本的動作：編輯、設為預設 */
+export function VersionPanel({ sauce, version, onEdit }: { sauce: Sauce; version: SauceVersion; onEdit: () => void }) {
+  const [pending, startTransition] = useTransition();
+  return (
+    <div className="space-y-2.5 rounded-xl bg-muted/50 px-3.5 py-3 text-sm">
+      <div aria-label="版本內容">
+        <VersionContent version={version} />
+      </div>
+      <div className="flex gap-4">
+        <button type="button" onClick={onEdit} className="h-8 font-medium text-primary">
+          編輯「{version.label}」
+        </button>
+        {version.id !== sauce.defaultVersionId && (
+          <button
+            type="button"
+            disabled={pending}
+            className="h-8 font-medium text-primary disabled:opacity-50"
+            onClick={() =>
+              startTransition(async () => {
+                const result = await setDefaultVersion(sauce.id, version.id);
+                if (!result.ok) return void toast.error(result.error);
+                toast.success(`已把${version.label}設為預設`);
+              })
+            }
+          >
+            設為預設
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** 這道菜裡是必備還是可加（小型切換，放在標題旁） */
+export function RequiredSwitch({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div role="radiogroup" aria-label="這道菜裡" className="flex shrink-0 rounded-full bg-secondary p-0.5">
+      {[true, false].map((req) => (
+        <button
+          key={String(req)}
+          type="button"
+          role="radio"
+          aria-checked={value === req}
+          onClick={() => onChange(req)}
+          className={cn(
+            "h-9 rounded-full px-3 text-sm",
+            value === req ? "bg-card font-semibold shadow-xs" : "text-muted-foreground",
+          )}
+        >
+          {req ? "必備" : "可加"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** 新增版本：有 dishId 時這道菜改連到新版本；沒有時只複製 */
 export function NewVersionScreen({
   sauce,
@@ -150,7 +256,12 @@ export function NewVersionScreen({
 export function EditVersionScreen({ sauce, versionId, onDone }: { sauce: Sauce; versionId: string; onDone: () => void }) {
   const version = sauce.versions.find((v) => v.id === versionId);
   if (!version) return <p className="py-6 text-center text-sm text-muted-foreground">載入中…</p>;
-  return <EditVersionForm key={version.id} version={version} onDone={onDone} />;
+  return (
+    <div className="space-y-4">
+      <EditVersionForm key={version.id} version={version} onDone={onDone} />
+      <DeleteVersion sauce={sauce} version={version} onDone={onDone} />
+    </div>
+  );
 }
 
 function EditVersionForm({ version, onDone }: { version: SauceVersion; onDone: () => void }) {
@@ -250,61 +361,100 @@ export function RenameScreen({ sauce, onDone }: { sauce: Sauce; onDone: () => vo
   );
 }
 
-/** 刪除版本（預設版本改為說明）與刪除醬料，各自以 AlertDialog 確認 */
-export function DeleteActions({ sauce, version, onDone }: { sauce: Sauce; version: SauceVersion; onDone: () => void }) {
-  const [confirm, setConfirm] = useState<"version" | "sauce" | null>(null);
+/** 刪除版本（在編輯版本畫面最下面）；預設版本改為說明 */
+function DeleteVersion({ sauce, version, onDone }: { sauce: Sauce; version: SauceVersion; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
-  const isDefault = version.id === sauce.defaultVersionId;
-
+  if (version.id === sauce.defaultVersionId) {
+    return <p className="text-center text-xs text-muted-foreground">「{version.label}」是預設版本，不能刪除；要刪除請先把其他版本設為預設。</p>;
+  }
   function remove() {
     startTransition(async () => {
-      if (confirm === "version") {
-        const result = await deleteSauceVersion(version.id);
-        if (!result.ok) return void toast.error(result.error);
-        const fallback = sauce.versions.find((v) => v.id === sauce.defaultVersionId)?.label ?? "預設版本";
-        toast.success(`${result.moved} 道菜已改用${fallback}`);
-      } else {
-        const result = await deleteSauce(sauce.id);
-        if (!result.ok) return void toast.error(result.error);
-        toast.success(`已刪除${sauce.name}`);
-      }
-      setConfirm(null);
+      const result = await deleteSauceVersion(version.id);
+      if (!result.ok) return void toast.error(result.error);
+      const fallback = sauce.versions.find((v) => v.id === sauce.defaultVersionId)?.label ?? "預設版本";
+      toast.success(`${result.moved} 道菜已改用${fallback}`);
+      setOpen(false);
       onDone();
     });
   }
-
   return (
-    <div className="space-y-1">
-      {isDefault ? (
-        <p className="px-3 text-xs text-muted-foreground">「{version.label}」是預設版本，不能刪除；要刪除請先把其他版本設為預設。</p>
-      ) : (
-        <MenuButton className="text-destructive" onClick={() => setConfirm("version")}>
-          刪除「{version.label}」這個版本
-        </MenuButton>
-      )}
-      <MenuButton className="text-destructive" onClick={() => setConfirm("sauce")}>
-        刪除醬料「{sauce.name}」
-      </MenuButton>
+    <>
+      <Button variant="ghost" className="h-11 w-full text-destructive" onClick={() => setOpen(true)}>
+        刪除「{version.label}」這個版本
+      </Button>
+      <ConfirmDelete
+        open={open}
+        onOpenChange={setOpen}
+        title={`刪除「${version.label}」？`}
+        description="連到這個版本的菜會改用預設版本。"
+        pending={pending}
+        onConfirm={remove}
+      />
+    </>
+  );
+}
 
-      <AlertDialog open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{confirm === "version" ? `刪除「${version.label}」？` : `刪除醬料「${sauce.name}」？`}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {confirm === "version"
-                ? "連到這個版本的菜會改用預設版本。"
-                : `還有 ${sauce.usage} 道菜在用，刪除後這些菜的調料會改回原本的名稱，所有版本也會一起刪除。`}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <Button variant="destructive" disabled={pending} onClick={remove}>
-              刪除
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </div>
+/** 刪除整個醬料（只在醬料分頁） */
+export function DeleteSauce({ sauce, onDone }: { sauce: Sauce; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [pending, startTransition] = useTransition();
+  function remove() {
+    startTransition(async () => {
+      const result = await deleteSauce(sauce.id);
+      if (!result.ok) return void toast.error(result.error);
+      toast.success(`已刪除${sauce.name}`);
+      setOpen(false);
+      onDone();
+    });
+  }
+  return (
+    <>
+      <Button variant="ghost" className="h-11 text-destructive" onClick={() => setOpen(true)}>
+        刪除醬料「{sauce.name}」
+      </Button>
+      <ConfirmDelete
+        open={open}
+        onOpenChange={setOpen}
+        title={`刪除醬料「${sauce.name}」？`}
+        description={`還有 ${sauce.usage} 道菜在用，刪除後這些菜的調料會改回原本的名稱，所有版本也會一起刪除。`}
+        pending={pending}
+        onConfirm={remove}
+      />
+    </>
+  );
+}
+
+function ConfirmDelete({
+  open,
+  onOpenChange,
+  title,
+  description,
+  pending,
+  onConfirm,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  description: string;
+  pending: boolean;
+  onConfirm: () => void;
+}) {
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>取消</AlertDialogCancel>
+          <Button variant="destructive" disabled={pending} onClick={onConfirm}>
+            刪除
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 

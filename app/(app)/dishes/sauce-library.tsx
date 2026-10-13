@@ -2,17 +2,16 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { Check, ChevronLeft, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
-import { cn } from "@/lib/utils";
-import { versionSummary, type LibraryGroup, type SeasoningCandidate } from "@/lib/sauces/library";
+import type { LibrarySauce, SeasoningCandidate } from "@/lib/sauces/library";
 import type { Sauce } from "@/lib/sauces/queries";
-import { createLibrarySauce, createSauceFromSeasoning, linkSauceToAll, setDefaultVersion } from "./sauce-actions";
-import { DeleteActions, EditVersionScreen, MenuButton, NewVersionScreen, RenameScreen, VersionContent } from "./sauce-screens";
+import { createLibrarySauce, createSauceFromSeasoning, linkSauceToAll } from "./sauce-actions";
+import { DeleteSauce, EditVersionScreen, NewVersionScreen, RenameScreen, VersionChips, VersionPanel } from "./sauce-screens";
 
 type View =
   | { kind: "main"; sauceId: string; versionId?: string }
@@ -21,63 +20,59 @@ type View =
   | { kind: "edit-version"; sauceId: string; versionId: string }
   | { kind: "rename"; sauceId: string };
 
-type Props = { groups: LibraryGroup[]; sauces: Sauce[]; candidates: SeasoningCandidate[] };
+type Props = { library: LibrarySauce[]; sauces: Sauce[]; candidates: SeasoningCandidate[] };
 type SetView = (v: View | null | ((prev: View | null) => View | null)) => void;
 
-/** 醬料分頁：依類別分組列出醬料，點開管理版本 */
-export function SauceLibrary({ groups, sauces, candidates }: Props) {
+/** 醬料分頁：每份醬料一列（用在哪些調料寫在副標），下面是可以變成醬料的調料 */
+export function SauceLibrary({ library, sauces, candidates }: Props) {
   const [view, setView] = useState<View | null>(null);
   const sauce = view && "sauceId" in view ? sauces.find((s) => s.id === view.sauceId) : undefined;
-  // 每份醬料在哪些菜在用（跨類別合併）
-  const dishesOf = (id: string) => {
-    const seen = new Map<string, { id: string; name: string }>();
-    for (const g of groups) for (const s of g.sauces) if (s.id === id) for (const d of s.dishes) seen.set(d.id, d);
-    return [...seen.values()];
-  };
+  const dishes = library.find((s) => s.id === sauce?.id)?.dishes ?? [];
 
   return (
-    <div className="space-y-5">
-      <Button variant="outline" size="sm" onClick={() => setView({ kind: "create" })}>
-        <Plus />
-        新增醬料
-      </Button>
-
-      {groups.length === 0 ? (
-        <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-          還沒有醬料。可以從下方「菜裡的調料」建立、按「新增醬料」，或在菜的頁面點調料加入。
-        </p>
-      ) : (
-        groups.map((g) => (
-          <section key={g.category} aria-label={g.category} className="space-y-2">
-            <h2 className="text-sm font-medium text-muted-foreground">{g.category}</h2>
-            <ul className="divide-y rounded-xl border bg-card">
-              {g.sauces.map((s) => {
-                const def = s.versions.find((v) => v.id === s.defaultVersionId) ?? s.versions[0];
-                return (
-                  <li key={s.id}>
-                    <button
-                      type="button"
-                      aria-label={s.name}
-                      onClick={() => setView({ kind: "main", sauceId: s.id })}
-                      className="flex w-full items-center gap-3 px-3 py-2.5 text-left"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="font-medium">{s.name}</div>
-                        <div className="truncate text-xs text-muted-foreground">{def ? versionSummary(def) : "還沒有內容"}</div>
-                      </div>
-                      <span className="shrink-0 text-xs text-muted-foreground">{s.usage > 0 ? `${s.usage} 道菜在用` : ""}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        ))
-      )}
+    <div className="space-y-6">
+      <section aria-label="家裡的醬料" className="space-y-2">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-muted-foreground">家裡的醬料</h2>
+          <Button variant="ghost" className="h-10 text-primary" onClick={() => setView({ kind: "create" })}>
+            <Plus />
+            新增醬料
+          </Button>
+        </div>
+        {library.length === 0 ? (
+          <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
+            還沒有醬料。可以從下方的調料建立、按「新增醬料」，或在菜的頁面點調料加入。
+          </p>
+        ) : (
+          <ul className="divide-y overflow-hidden rounded-2xl border bg-card">
+            {library.map((s) => (
+              <li key={s.id}>
+                <button
+                  type="button"
+                  aria-label={s.name}
+                  onClick={() => setView({ kind: "main", sauceId: s.id })}
+                  className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/40"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold">{s.name}</div>
+                    <div className="truncate text-sm text-muted-foreground">
+                      {[s.categories.join("、"), `${s.versions.length} 個版本`].filter(Boolean).join(" · ")}
+                    </div>
+                  </div>
+                  <span className="shrink-0 text-sm text-muted-foreground">
+                    {s.dishes.length > 0 ? `${s.dishes.length} 道菜` : "沒有菜在用"}
+                  </span>
+                  <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <SeasoningCandidates candidates={candidates} />
 
-      <LibraryDrawer view={view} setView={setView} sauce={sauce} dishes={sauce ? dishesOf(sauce.id) : []} />
+      <LibraryDrawer view={view} setView={setView} sauce={sauce} dishes={dishes} />
     </div>
   );
 }
@@ -114,9 +109,9 @@ function LibraryDrawer({
               <ChevronLeft />
             </Button>
           )}
-          <DrawerTitle>{title}</DrawerTitle>
+          <DrawerTitle className="text-xl">{title}</DrawerTitle>
         </DrawerHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-6">
           {view?.kind === "main" && sauce && <MainView sauce={sauce} dishes={dishes} view={view} setView={setView} />}
           {view?.kind === "create" && <CreateView onDone={close} />}
           {view?.kind === "new-version" && sauce && (
@@ -152,45 +147,32 @@ function MainView({
   view: Extract<View, { kind: "main" }>;
   setView: SetView;
 }) {
-  const [pending, startTransition] = useTransition();
   const selected = sauce.versions.find((v) => v.id === view.versionId) ?? sauce.versions.find((v) => v.id === sauce.defaultVersionId) ?? sauce.versions[0];
   if (!selected) return null;
 
   return (
     <div className="space-y-4">
-      <section aria-label="版本" className="space-y-1">
-        <h3 className="text-xs font-medium text-muted-foreground">版本</h3>
-        <ul className="space-y-1">
-          {sauce.versions.map((v) => (
-            <li key={v.id}>
-              <MenuButton
-                aria-pressed={v.id === selected.id}
-                onClick={() => setView({ ...view, versionId: v.id })}
-                className={cn("justify-between", v.id === selected.id && "bg-muted font-medium")}
-              >
-                <span>
-                  {v.label}
-                  {v.id === sauce.defaultVersionId && <span className="ml-2 text-xs text-muted-foreground">預設</span>}
-                </span>
-                {v.id === selected.id && <Check className="size-4" />}
-              </MenuButton>
-            </li>
-          ))}
-        </ul>
-        <div className="rounded-lg bg-muted/40 px-3 py-2 text-sm" aria-label="版本內容">
-          <VersionContent version={selected} />
-        </div>
-      </section>
+      <VersionChips
+        sauce={sauce}
+        selectedId={selected.id}
+        onSelect={(id) => setView({ ...view, versionId: id })}
+        onNew={() => setView({ kind: "new-version", sauceId: sauce.id, sourceId: selected.id })}
+      />
+      <VersionPanel
+        sauce={sauce}
+        version={selected}
+        onEdit={() => setView({ kind: "edit-version", sauceId: sauce.id, versionId: selected.id })}
+      />
 
-      <section aria-label="在用的菜" className="space-y-1">
-        <h3 className="text-xs font-medium text-muted-foreground">在用的菜</h3>
+      <section aria-label="在用的菜" className="space-y-1.5">
+        <h3 className="text-sm font-semibold text-muted-foreground">在用的菜</h3>
         {dishes.length === 0 ? (
           <p className="text-sm text-muted-foreground">還沒有菜在用</p>
         ) : (
           <ul className="flex flex-wrap gap-1.5">
             {dishes.map((d) => (
               <li key={d.id}>
-                <Link href={`/dishes/${d.id}`} className="inline-flex h-8 items-center rounded-full border px-3 text-sm hover:bg-muted">
+                <Link href={`/dishes/${d.id}`} className="inline-flex h-9 items-center rounded-full border px-3 text-sm hover:bg-muted">
                   {d.name}
                 </Link>
               </li>
@@ -199,29 +181,12 @@ function MainView({
         )}
       </section>
 
-      <div className="divide-y rounded-lg border">
-        <MenuButton onClick={() => setView({ kind: "new-version", sauceId: sauce.id, sourceId: selected.id })}>新增版本</MenuButton>
-        <MenuButton onClick={() => setView({ kind: "edit-version", sauceId: sauce.id, versionId: selected.id })}>
-          編輯「{selected.label}」
-        </MenuButton>
-        {selected.id !== sauce.defaultVersionId && (
-          <MenuButton
-            disabled={pending}
-            onClick={() =>
-              startTransition(async () => {
-                const result = await setDefaultVersion(sauce.id, selected.id);
-                if (!result.ok) return void toast.error(result.error);
-                toast.success(`已把${selected.label}設為預設`);
-              })
-            }
-          >
-            把「{selected.label}」設為預設
-          </MenuButton>
-        )}
-        <MenuButton onClick={() => setView({ kind: "rename", sauceId: sauce.id })}>醬料改名</MenuButton>
+      <div className="flex justify-between border-t pt-2">
+        <Button variant="ghost" className="h-11 text-muted-foreground" onClick={() => setView({ kind: "rename", sauceId: sauce.id })}>
+          醬料改名
+        </Button>
+        <DeleteSauce sauce={sauce} onDone={() => setView(null)} />
       </div>
-
-      <DeleteActions sauce={sauce} version={selected} onDone={() => setView(null)} />
     </div>
   );
 }
@@ -257,7 +222,7 @@ function CreateView({ onDone }: { onDone: () => void }) {
 
 const CANDIDATE_PREVIEW = 8;
 
-/** 菜裡的調料：任何調料都可以升級成醬料，建立後連上所有用到它的菜 */
+/** 菜裡的調料：點一下建立成醬料（已有同名醬料時全部連上），用到它的菜會一起連上 */
 function SeasoningCandidates({ candidates }: { candidates: SeasoningCandidate[] }) {
   const [showAll, setShowAll] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -279,31 +244,33 @@ function SeasoningCandidates({ candidates }: { candidates: SeasoningCandidate[] 
   return (
     <section aria-label="菜裡的調料" className="space-y-2">
       <div>
-        <h2 className="text-sm font-medium text-muted-foreground">菜裡的調料</h2>
-        <p className="text-xs text-muted-foreground">想細分品牌或做法時，可以把調料建立成醬料，用到它的菜會一起連上。</p>
+        <h2 className="text-sm font-semibold text-muted-foreground">把調料變成醬料</h2>
+        <p className="text-xs text-muted-foreground">點一下建立，用到它的菜會一起連上。數字是幾道菜在用。</p>
       </div>
-      <ul className="divide-y rounded-xl border bg-card">
+      <ul className="flex flex-wrap gap-1.5">
         {shown.map((c) => (
-          <li key={c.name} className="flex items-center gap-3 px-3 py-2">
-            <span className="min-w-0 flex-1 truncate">{c.name}</span>
-            <span className="shrink-0 text-xs text-muted-foreground">{c.dishes.length} 道菜</span>
-            <Button
-              variant="outline"
-              size="sm"
-              aria-label={`${c.existingSauceId ? "全部連上" : "建立"}「${c.name}」`}
+          <li key={c.name}>
+            <button
+              type="button"
+              aria-label={`${c.existingSauceId ? "全部連上" : "建立"}「${c.name}」（${c.dishes.length} 道菜）`}
               disabled={pending}
               onClick={() => run(c)}
+              className="inline-flex h-10 items-center gap-1 rounded-full border bg-card px-3 text-sm hover:bg-muted disabled:opacity-50"
             >
-              {busy === c.name ? "處理中…" : c.existingSauceId ? "全部連上" : "建立"}
-            </Button>
+              {busy === c.name ? "處理中…" : c.name}
+              <span className="text-xs text-muted-foreground">{c.dishes.length}</span>
+            </button>
           </li>
         ))}
+        {candidates.length > CANDIDATE_PREVIEW && !showAll && (
+          <li>
+            <button type="button" onClick={() => setShowAll(true)} className="inline-flex h-10 items-center px-2 text-sm font-medium text-primary">
+              全部 {candidates.length}
+              <ChevronRight className="size-4" />
+            </button>
+          </li>
+        )}
       </ul>
-      {candidates.length > CANDIDATE_PREVIEW && !showAll && (
-        <Button variant="ghost" size="sm" className="w-full" onClick={() => setShowAll(true)}>
-          顯示全部（{candidates.length}）
-        </Button>
-      )}
     </section>
   );
 }

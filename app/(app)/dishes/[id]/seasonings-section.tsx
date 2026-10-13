@@ -45,7 +45,8 @@ export function SeasoningsSection({ dishId, seasonings, optionalSeasonings, link
 
   /** 立即更新畫面並儲存，失敗時還原並提示 */
   function commit(u: LinkUpdate) {
-    setView(null);
+    // 換版本、改必備／可加時留在選單裡看結果；換醬料、移除才關閉
+    if (u.type === "swap" || u.type === "unlink") setView(null);
     startTransition(async () => {
       update(u);
       const result =

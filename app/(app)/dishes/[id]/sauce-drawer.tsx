@@ -1,22 +1,18 @@
 "use client";
 
-import { useTransition } from "react";
-import { Check, ChevronLeft } from "lucide-react";
-import { toast } from "sonner";
+import { ChevronLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
-import { cn } from "@/lib/utils";
+import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import type { DishSauce, Sauce } from "@/lib/sauces/queries";
 import type { LinkUpdate } from "./seasonings-section";
-import { setDefaultVersion } from "../sauce-actions";
 import {
   AddSauceFlow,
-  DeleteActions,
   EditVersionScreen,
   MenuButton,
   NewVersionScreen,
-  RenameScreen,
-  RequiredToggle,
+  RequiredSwitch,
+  VersionChips,
+  VersionPanel,
 } from "../sauce-screens";
 
 export type DrawerView =
@@ -24,8 +20,7 @@ export type DrawerView =
   | { kind: "add"; replace?: string }
   | { kind: "swap"; sauceId: string }
   | { kind: "new-version"; sauceId: string }
-  | { kind: "edit-version"; sauceId: string; versionId: string }
-  | { kind: "rename"; sauceId: string };
+  | { kind: "edit-version"; sauceId: string; versionId: string };
 
 type Props = {
   dishId: string;
@@ -46,14 +41,15 @@ const TITLES: Record<DrawerView["kind"], string> = {
   swap: "換成其他醬料",
   "new-version": "新增版本",
   "edit-version": "編輯版本",
-  rename: "醬料改名",
 };
 
 /** 菜頁面的醬料選單 */
 export function SauceDrawer(props: Props) {
   const { dishId, view, onViewChange, links, sauces, seasonings, optionalSeasonings } = props;
   const link = view && "sauceId" in view ? links.find((l) => l.sauce.id === view.sauceId) : undefined;
-  const title = view?.kind === "main" ? (link?.label ?? "") : view ? TITLES[view.kind] : "";
+  const title = view?.kind === "main" ? (link?.sauce.name ?? "") : view ? TITLES[view.kind] : "";
+  // 醬料用在這道菜的哪一項調料；同名時不重複說明
+  const usedAs = link && link.itemName.trim() !== link.sauce.name.trim() ? `這道菜的「${link.itemName}」` : "這道菜裡";
   const back = view && view.kind !== "main" && view.kind !== "add" && link ? ({ kind: "main", sauceId: link.sauce.id } as const) : null;
   const close = () => onViewChange(null);
 
@@ -66,9 +62,18 @@ export function SauceDrawer(props: Props) {
               <ChevronLeft />
             </Button>
           )}
-          <DrawerTitle>{title}</DrawerTitle>
+          <div className="min-w-0 flex-1 text-left">
+            <DrawerTitle className="text-xl">{title}</DrawerTitle>
+            {view?.kind === "main" && link && <DrawerDescription>{usedAs}</DrawerDescription>}
+          </div>
+          {view?.kind === "main" && link && (
+            <RequiredSwitch
+              value={link.required}
+              onChange={(req) => req !== link.required && props.onCommit({ type: "required", sauceId: link.sauce.id, required: req })}
+            />
+          )}
         </DrawerHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-6">
           {view?.kind === "main" && link && <MainView {...props} link={link} />}
           {view?.kind === "add" && (
             <AddSauceFlow
@@ -96,72 +101,38 @@ export function SauceDrawer(props: Props) {
           {view?.kind === "edit-version" && link && (
             <EditVersionScreen sauce={link.sauce} versionId={view.versionId} onDone={() => onViewChange({ kind: "main", sauceId: link.sauce.id })} />
           )}
-          {view?.kind === "rename" && link && <RenameScreen sauce={link.sauce} onDone={close} />}
         </div>
       </DrawerContent>
     </Drawer>
   );
 }
 
+/** 版本與內容在上，主要動作「換成其他醬料」，最下面是淡色的「從這道菜移除」 */
 function MainView({ link, onViewChange, onCommit }: Props & { link: DishSauce }) {
-  const [pending, startTransition] = useTransition();
   const { sauce, version } = link;
-
   return (
     <div className="space-y-4">
-      <section aria-label="版本" className="space-y-1">
-        <h3 className="text-xs font-medium text-muted-foreground">版本</h3>
-        <ul className="space-y-1">
-          {sauce.versions.map((v) => (
-            <li key={v.id}>
-              <MenuButton
-                aria-pressed={v.id === version.id}
-                onClick={() => (v.id === version.id ? onViewChange(null) : onCommit({ type: "version", sauceId: sauce.id, versionId: v.id }))}
-                className={cn("justify-between", v.id === version.id && "bg-muted font-medium")}
-              >
-                <span>
-                  {v.label}
-                  {v.id === sauce.defaultVersionId && <span className="ml-2 text-xs text-muted-foreground">預設</span>}
-                </span>
-                {v.id === version.id && <Check className="size-4" />}
-              </MenuButton>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <RequiredToggle
-        label="必備或可加"
-        value={link.required}
-        onChange={(req) => req !== link.required && onCommit({ type: "required", sauceId: sauce.id, required: req })}
+      <VersionChips
+        sauce={sauce}
+        selectedId={version.id}
+        onSelect={(id) => id !== version.id && onCommit({ type: "version", sauceId: sauce.id, versionId: id })}
+        onNew={() => onViewChange({ kind: "new-version", sauceId: sauce.id })}
       />
-
-      <div className="divide-y rounded-lg border">
-        <MenuButton onClick={() => onViewChange({ kind: "new-version", sauceId: sauce.id })}>新增版本</MenuButton>
-        <MenuButton onClick={() => onViewChange({ kind: "edit-version", sauceId: sauce.id, versionId: version.id })}>
-          編輯「{version.label}」
-        </MenuButton>
-        {version.id !== sauce.defaultVersionId && (
-          <MenuButton
-            disabled={pending}
-            onClick={() =>
-              startTransition(async () => {
-                const result = await setDefaultVersion(sauce.id, version.id);
-                if (!result.ok) return void toast.error(result.error);
-                toast.success(`已把${version.label}設為預設`);
-                onViewChange(null);
-              })
-            }
-          >
-            把「{version.label}」設為預設
-          </MenuButton>
-        )}
-        <MenuButton onClick={() => onViewChange({ kind: "swap", sauceId: sauce.id })}>換成其他醬料</MenuButton>
-        <MenuButton onClick={() => onViewChange({ kind: "rename", sauceId: sauce.id })}>醬料改名</MenuButton>
-        <MenuButton onClick={() => onCommit({ type: "unlink", sauceId: sauce.id })}>移除醬料</MenuButton>
-      </div>
-
-      <DeleteActions sauce={sauce} version={version} onDone={() => onViewChange(null)} />
+      <VersionPanel
+        sauce={sauce}
+        version={version}
+        onEdit={() => onViewChange({ kind: "edit-version", sauceId: sauce.id, versionId: version.id })}
+      />
+      <Button variant="outline" className="h-11 w-full" onClick={() => onViewChange({ kind: "swap", sauceId: sauce.id })}>
+        換成其他醬料
+      </Button>
+      <Button
+        variant="ghost"
+        className="h-11 w-full text-muted-foreground"
+        onClick={() => onCommit({ type: "unlink", sauceId: sauce.id })}
+      >
+        從這道菜移除
+      </Button>
     </div>
   );
 }

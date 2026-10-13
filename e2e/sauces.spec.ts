@@ -5,6 +5,16 @@ const seasonings = (page: Page) => page.getByRole("region", { name: "調料" });
 const contents = (page: Page) => page.getByRole("region", { name: "醬料內容" });
 const drawer = (page: Page) => page.getByRole("dialog");
 
+async function renameInLibrary(page: Page, from: string, to: string) {
+  await page.goto("/dishes?tab=sauces");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("region", { name: "家裡的醬料" }).getByRole("button", { name: from, exact: true }).click();
+  await drawer(page).getByRole("button", { name: "醬料改名" }).click();
+  await drawer(page).getByLabel("醬料名稱").fill(to);
+  await drawer(page).getByRole("button", { name: "儲存" }).click();
+  await expect(page.getByText("已改名")).toBeVisible();
+}
+
 async function openDish(page: Page, id: string) {
   await page.goto(`/dishes/${id}`);
   await page.waitForLoadState("networkidle");
@@ -106,7 +116,10 @@ test.describe("加入、切換與移除", () => {
 
     await openDish(page, salad.id);
     await seasonings(page).getByRole("button", { name: "沙拉醬 → 和風醬" }).click();
-    await drawer(page).getByRole("button", { name: "我家版" }).click();
+    // 換版本後選單留著，直接看到新版本
+    await drawer(page).getByRole("radio", { name: "我家版" }).click();
+    await expect(drawer(page).getByRole("radio", { name: "我家版" })).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("Escape");
     await expect(drawer(page)).toBeHidden();
     await expect(seasonings(page).getByRole("button", { name: "沙拉醬 → 和風醬 · 我家版" })).toBeVisible();
     await page.reload();
@@ -119,11 +132,14 @@ test.describe("加入、切換與移除", () => {
     expect(await linkRow(salad.id)).toMatchObject([{ required: true, item_name: "沙拉醬" }]);
 
     await seasonings(page).getByRole("button", { name: "沙拉醬 → 凱薩醬" }).click();
-    await drawer(page).getByRole("radio", { name: "可加" }).click();
+    await drawer(page).getByRole("radiogroup", { name: "這道菜裡" }).getByRole("radio", { name: "可加" }).click();
+    await expect(drawer(page).getByRole("radio", { name: "可加" })).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("Escape");
+    await expect(drawer(page)).toBeHidden();
     await expect(seasonings(page).getByText("可加：")).toContainText("沙拉醬 → 凱薩醬");
 
     await seasonings(page).getByRole("button", { name: "沙拉醬 → 凱薩醬" }).click();
-    await drawer(page).getByRole("button", { name: "移除醬料" }).click();
+    await drawer(page).getByRole("button", { name: "從這道菜移除" }).click();
     await expect(seasonings(page).getByText("可加：")).toContainText("沙拉醬");
     await expect(seasonings(page).locator("button[aria-haspopup]")).toHaveCount(0);
     await expect.poll(async () => (await dishRow(salad.id)).optional_seasonings).toEqual(["沙拉醬"]);
@@ -144,7 +160,7 @@ test.describe("加入、切換與移除", () => {
     // 在 b 的選單把我家版設為預設
     await openDish(page, b.id);
     await seasonings(page).getByRole("button", { name: "黑胡椒汁 · 我家版" }).click();
-    await drawer(page).getByRole("button", { name: "把「我家版」設為預設" }).click();
+    await drawer(page).getByRole("button", { name: "設為預設" }).click();
     await expect(page.getByText("已把我家版設為預設")).toBeVisible();
 
     await openDish(page, c.id);
@@ -242,20 +258,20 @@ test.describe("建立與編輯", () => {
     await expect(contents(page)).toContainText("奶油");
     expect((await admin.from("sauce_versions").select("seasonings").eq("id", versionId).single()).data!.seasonings).toEqual(["奶油"]);
 
-    // 改名：牛排的「醬汁 → 黑胡椒汁」保留類別
+    // 菜的選單裡沒有改名，改名在醬料分頁
     await seasonings(page).getByRole("button", { name: "醬汁 → 黑胡椒汁" }).click();
-    await drawer(page).getByRole("button", { name: "醬料改名" }).click();
-    await drawer(page).getByLabel("醬料名稱").fill("黑胡椒醬");
-    await drawer(page).getByRole("button", { name: "儲存" }).click();
+    await expect(drawer(page).getByRole("button", { name: "醬料改名" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    // 改名：牛排的「醬汁 → 黑胡椒汁」保留類別
+    await renameInLibrary(page, "黑胡椒汁", "黑胡椒醬");
+    await openDish(page, steak.id);
     await expect(seasonings(page).getByRole("button", { name: "醬汁 → 黑胡椒醬" })).toBeVisible();
     await openDish(page, pork.id);
     await expect(seasonings(page).getByRole("button", { name: "黑胡椒醬", exact: true })).toBeVisible();
 
+    await renameInLibrary(page, "和風醬", "日式和風醬");
     await openDish(page, salad.id);
-    await seasonings(page).getByRole("button", { name: "沙拉醬 → 和風醬" }).click();
-    await drawer(page).getByRole("button", { name: "醬料改名" }).click();
-    await drawer(page).getByLabel("醬料名稱").fill("日式和風醬");
-    await drawer(page).getByRole("button", { name: "儲存" }).click();
     await expect(seasonings(page).getByRole("button", { name: "沙拉醬 → 日式和風醬" })).toBeVisible();
   });
 });
@@ -270,16 +286,20 @@ test.describe("刪除", () => {
     await admin.from("dish_sauces").update({ version_id: chef }).eq("dish_id", b.id);
 
     await openDish(page, a.id);
+    // 刪除版本在編輯版本畫面最下面；預設版本只有說明
     await seasonings(page).getByRole("button", { name: "黑胡椒汁 · 阿基師版" }).click();
-    await drawer(page).getByRole("button", { name: /^通用版/ }).click();
-    await seasonings(page).getByRole("button", { name: "黑胡椒汁", exact: true }).click();
+    await drawer(page).getByRole("radio", { name: /^通用版/ }).click();
+    await drawer(page).getByRole("button", { name: "編輯「通用版」" }).click();
     await expect(drawer(page)).toContainText("預設版本，不能刪除");
-    await drawer(page).getByRole("button", { name: "阿基師版" }).click();
+    await expect(drawer(page).getByRole("button", { name: /^刪除/ })).toHaveCount(0);
+    await drawer(page).getByRole("button", { name: "返回" }).click();
+    await drawer(page).getByRole("radio", { name: "阿基師版" }).click();
 
-    await seasonings(page).getByRole("button", { name: "黑胡椒汁 · 阿基師版" }).click();
+    await drawer(page).getByRole("button", { name: "編輯「阿基師版」" }).click();
     await drawer(page).getByRole("button", { name: "刪除「阿基師版」這個版本" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "刪除" }).click();
     await expect(page.getByText("2 道菜已改用通用版")).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(seasonings(page).getByRole("button", { name: "黑胡椒汁", exact: true })).toBeVisible();
     await openDish(page, b.id);
     await expect(seasonings(page).getByRole("button", { name: "黑胡椒汁", exact: true })).toBeVisible();
@@ -297,8 +317,10 @@ test.describe("刪除", () => {
     await seedLink(gone.id, sauceId);
     await admin.from("dishes").update({ deleted_at: new Date().toISOString() }).eq("id", gone.id);
 
-    await openDish(page, a.id);
-    await seasonings(page).getByRole("button", { name: "黑胡椒汁", exact: true }).click();
+    // 刪除整個醬料在醬料分頁
+    await page.goto("/dishes?tab=sauces");
+    await page.waitForLoadState("networkidle");
+    await page.getByRole("region", { name: "家裡的醬料" }).getByRole("button", { name: "黑胡椒汁" }).click();
     await drawer(page).getByRole("button", { name: "刪除醬料「黑胡椒汁」" }).click();
     const dialog = page.getByRole("alertdialog");
     await expect(dialog).toContainText("還有 2 道菜在用");
@@ -307,6 +329,8 @@ test.describe("刪除", () => {
 
     await drawer(page).getByRole("button", { name: "刪除醬料「黑胡椒汁」" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "刪除" }).click();
+    await expect(page.getByText("已刪除黑胡椒汁")).toBeVisible();
+    await openDish(page, a.id);
     await expect(seasonings(page).locator("button[aria-haspopup]")).toHaveCount(0);
     await expect(seasonings(page)).toContainText("黑胡椒汁");
     await openDish(page, b.id);
@@ -456,6 +480,6 @@ test.describe("編輯頁加入醬料", () => {
     await expect(seasonings(page).getByRole("button", { name: "沙拉醬 → 油醋醬 A" })).toBeVisible();
 
     await page.goto("/dishes?tab=sauces");
-    await expect(page.getByRole("region", { name: "沙拉醬", exact: true }).getByRole("button", { name: "油醋醬 A" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "家裡的醬料" }).getByRole("button", { name: "油醋醬 A" })).toContainText("沙拉醬");
   });
 });

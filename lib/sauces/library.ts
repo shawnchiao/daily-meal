@@ -4,41 +4,28 @@ import type { Sauce, SauceVersion } from "./queries";
 
 type Client = SupabaseClient<Database>;
 
-export const UNUSED_GROUP = "還沒有菜在用";
-
 export type SauceUse = { sauceId: string; itemName: string; dish: { id: string; name: string } };
-export type LibrarySauce = Sauce & { dishes: { id: string; name: string }[] };
-export type LibraryGroup = { category: string; sauces: LibrarySauce[] };
+/** categories：這份醬料被當成哪些調料使用（不含與醬料同名的）；dishes：在用的菜 */
+export type LibrarySauce = Sauce & { categories: string[]; dishes: { id: string; name: string }[] };
 
 const byName = (a: string, b: string) => a.localeCompare(b, "zh-Hant");
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
- * 依類別分組：類別取自菜的連結（itemName）；同一類別中一份醬料只出現一次，
- * dishes 是該類別下用到它的菜；沒有任何連結的醬料放在最後的「還沒有菜在用」。
+ * 每份醬料只列一次：有菜在用的依名稱排序在前，沒有菜在用的放最後。
  * 傳入的 uses 只能包含未刪除的菜。
  */
-export function groupSauceLibrary(sauces: Sauce[], uses: SauceUse[]): LibraryGroup[] {
-  const byId = new Map(sauces.map((s) => [s.id, s]));
-  const groups = new Map<string, Map<string, LibrarySauce>>();
+export function librarySauces(sauces: Sauce[], uses: SauceUse[]): LibrarySauce[] {
+  const entries = new Map<string, LibrarySauce>(sauces.map((s) => [s.id, { ...s, categories: [], dishes: [] }]));
   for (const use of uses) {
-    const sauce = byId.get(use.sauceId);
-    if (!sauce) continue;
-    const group = groups.get(use.itemName) ?? new Map<string, LibrarySauce>();
-    groups.set(use.itemName, group);
-    const entry = group.get(sauce.id) ?? { ...sauce, dishes: [] };
+    const entry = entries.get(use.sauceId);
+    if (!entry) continue;
+    if (!sameName(use.itemName, entry.name) && !entry.categories.includes(use.itemName)) entry.categories.push(use.itemName);
     if (!entry.dishes.some((d) => d.id === use.dish.id)) entry.dishes.push(use.dish);
-    group.set(sauce.id, entry);
   }
-  const used = new Set(uses.map((u) => u.sauceId));
-  const result: LibraryGroup[] = [...groups.entries()]
-    .sort(([a], [b]) => byName(a, b))
-    .map(([category, entries]) => ({
-      category,
-      sauces: [...entries.values()].sort((a, b) => byName(a.name, b.name)),
-    }));
-  const unused = sauces.filter((s) => !used.has(s.id)).sort((a, b) => byName(a.name, b.name));
-  if (unused.length) result.push({ category: UNUSED_GROUP, sauces: unused.map((s) => ({ ...s, dishes: [] })) });
-  return result;
+  return [...entries.values()]
+    .map((e) => ({ ...e, categories: e.categories.sort(byName) }))
+    .sort((a, b) => Number(b.dishes.length > 0) - Number(a.dishes.length > 0) || byName(a.name, b.name));
 }
 
 export type SeasoningCandidate = { name: string; dishes: { id: string; name: string }[]; existingSauceId?: string };
@@ -71,11 +58,11 @@ export function versionSummary(v: SauceVersion, max = 6): string {
   return items.length > max ? `${items.slice(0, max).join("、")}…` : items.join("、");
 }
 
-/** 醬料分頁：家裡所有醬料（含版本、不重複的使用菜數）、依類別的分組，以及菜裡可以升級成醬料的調料 */
+/** 醬料分頁：家裡所有醬料（含版本、不重複的使用菜數）、每份醬料一列的清單，以及菜裡可以升級成醬料的調料 */
 export async function listSauceLibrary(
   supabase: Client,
   householdId: string,
-): Promise<{ groups: LibraryGroup[]; sauces: Sauce[]; candidates: SeasoningCandidate[] }> {
+): Promise<{ library: LibrarySauce[]; sauces: Sauce[]; candidates: SeasoningCandidate[] }> {
   const [{ data: sauceRows, error }, { data: useRows }, { data: dishRows }] = await Promise.all([
     supabase
       .from("sauces")
@@ -115,5 +102,5 @@ export async function listSauceLibrary(
       })),
     usage: usage.get(s.id)?.size ?? 0,
   }));
-  return { groups: groupSauceLibrary(sauces, uses), sauces, candidates: seasoningCandidates(dishRows ?? [], sauces) };
+  return { library: librarySauces(sauces, uses), sauces, candidates: seasoningCandidates(dishRows ?? [], sauces) };
 }

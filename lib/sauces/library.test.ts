@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupSauceLibrary, seasoningCandidates, UNUSED_GROUP, versionSummary } from "./library";
+import { librarySauces, seasoningCandidates, versionSummary } from "./library";
 import type { Sauce } from "./queries";
 
 const version = (seasonings: string[] = []) => ({
@@ -14,39 +14,39 @@ const version = (seasonings: string[] = []) => ({
 const sauce = (id: string, name: string, usage = 0): Sauce => ({ id, name, defaultVersionId: "v", versions: [version()], usage });
 const dish = (id: string) => ({ id, name: `菜${id}` });
 
-describe("groupSauceLibrary", () => {
+describe("librarySauces", () => {
   const sauces = [sauce("wafu", "和風醬", 3), sauce("vin", "油醋醬 A", 1), sauce("salsa", "莎莎醬", 1), sauce("pepper", "黑胡椒汁")];
-  const groups = groupSauceLibrary(sauces, [
+  const list = librarySauces(sauces, [
     { sauceId: "wafu", itemName: "沙拉醬", dish: dish("1") },
     { sauceId: "wafu", itemName: "沙拉醬", dish: dish("2") },
     { sauceId: "vin", itemName: "沙拉醬", dish: dish("3") },
     { sauceId: "wafu", itemName: "沾醬", dish: dish("4") },
-    { sauceId: "salsa", itemName: "莎莎醬", dish: dish("5") },
+    { sauceId: "wafu", itemName: "和風醬", dish: dish("1") },
+    { sauceId: "salsa", itemName: " 莎莎醬 ", dish: dish("5") },
   ]);
-  const names = groups.map((g) => [g.category, g.sauces.map((s) => s.name)]);
+  const byId = (id: string) => list.find((s) => s.id === id)!;
 
-  it("同一類別的多份醬料、一份醬料在多個類別、同名自成一類", () => {
-    expect(names).toContainEqual(["沙拉醬", ["和風醬", "油醋醬 A"].sort((a, b) => a.localeCompare(b, "zh-Hant"))]);
-    expect(names).toContainEqual(["沾醬", ["和風醬"]]);
-    expect(names).toContainEqual(["莎莎醬", ["莎莎醬"]]);
+  it("每份醬料只列一次，即使用在多個調料上", () => {
+    expect(list.map((s) => s.id).sort()).toEqual(["pepper", "salsa", "vin", "wafu"]);
   });
 
-  it("同一類別多道菜只列一次醬料，dishes 列出該類別的菜", () => {
-    const salad = groups.find((g) => g.category === "沙拉醬")!;
-    const wafu = salad.sauces.find((s) => s.id === "wafu")!;
-    expect(salad.sauces.filter((s) => s.id === "wafu")).toHaveLength(1);
-    expect(wafu.dishes.map((d) => d.id)).toEqual(["1", "2"]);
-    expect(groups.find((g) => g.category === "沾醬")!.sauces[0].dishes.map((d) => d.id)).toEqual(["4"]);
+  it("categories 列出用在哪些調料，不含與醬料同名的", () => {
+    expect(byId("wafu").categories).toEqual(["沙拉醬", "沾醬"].sort((a, b) => a.localeCompare(b, "zh-Hant")));
+    expect(byId("salsa").categories).toEqual([]);
   });
 
-  it("沒有菜在用的放最後，類別依名稱排序", () => {
-    expect(groups.at(-1)).toMatchObject({ category: UNUSED_GROUP, sauces: [{ name: "黑胡椒汁", dishes: [] }] });
-    const categories = groups.slice(0, -1).map((g) => g.category);
-    expect(categories).toEqual([...categories].sort((a, b) => a.localeCompare(b, "zh-Hant")));
+  it("dishes 不重複列出在用的菜", () => {
+    expect(byId("wafu").dishes.map((d) => d.id)).toEqual(["1", "2", "4"]);
+  });
+
+  it("有菜在用的依名稱排序在前，沒有菜在用的放最後", () => {
+    expect(list.at(-1)).toMatchObject({ name: "黑胡椒汁", dishes: [] });
+    const used = list.slice(0, -1).map((s) => s.name);
+    expect(used).toEqual([...used].sort((a, b) => a.localeCompare(b, "zh-Hant")));
   });
 
   it("沒有醬料時回傳空陣列", () => {
-    expect(groupSauceLibrary([], [])).toEqual([]);
+    expect(librarySauces([], [])).toEqual([]);
   });
 });
 

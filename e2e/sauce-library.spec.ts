@@ -2,7 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { admin, newHousehold, seedDishes, seedLink, seedSauce } from "./helpers";
 
 const drawer = (page: Page) => page.getByRole("dialog");
-const group = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
+const row = (page: Page, name: string) =>
+  page.getByRole("region", { name: "家裡的醬料" }).getByRole("button", { name, exact: true });
 
 async function openLibrary(page: Page) {
   await page.goto("/dishes?tab=sauces");
@@ -33,17 +34,17 @@ test("分頁切換與分組：同一類別多份醬、一份醬多種用途、�
   await expect(page).toHaveURL(/tab=sauces/);
   await expect(page.getByRole("link", { name: "醬料" })).toHaveAttribute("aria-current", "page");
 
-  const salads = group(page, "沙拉醬");
-  await expect(salads.getByRole("button", { name: "和風醬" })).toBeVisible();
-  await expect(salads.getByRole("button", { name: "油醋醬 A" })).toBeVisible();
-  await expect(salads.getByRole("button", { name: "和風醬" })).toContainText("醬油、味醂");
-  await expect(salads.getByRole("button", { name: "和風醬" })).toContainText("2 道菜在用"); // 涼拌沙拉、涮涮鍋；已刪除的不算
-  await expect(group(page, "沾醬").getByRole("button", { name: "和風醬" })).toBeVisible();
-  await expect(group(page, "莎莎醬").getByRole("button", { name: "莎莎醬" })).toBeVisible();
-  // 「還沒有菜在用」是最後一組醬料，下面才是「菜裡的調料」
-  const headings = await page.getByRole("main").getByRole("heading", { level: 2 }).allTextContents();
-  expect(headings.slice(-2)).toEqual(["還沒有菜在用", "菜裡的調料"]);
-  await expect(group(page, "還沒有菜在用").getByRole("button", { name: "黑胡椒汁" })).toBeVisible();
+  // 每份醬料只列一次：用在哪些調料寫在副標，右邊是幾道菜在用（已刪除的不算）
+  await expect(row(page, "和風醬")).toHaveCount(1);
+  await expect(row(page, "和風醬")).toContainText("沙拉醬、沾醬");
+  await expect(row(page, "和風醬")).toContainText("2 道菜");
+  await expect(row(page, "油醋醬 A")).toContainText("沙拉醬");
+  await expect(row(page, "莎莎醬")).toContainText("1 個版本");
+  await expect(row(page, "莎莎醬")).not.toContainText("莎莎醬 ·");
+  // 沒有菜在用的放最後
+  const names = await page.getByRole("region", { name: "家裡的醬料" }).getByRole("listitem").getByRole("button").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
+  expect(names.at(-1)).toBe("黑胡椒汁");
+  await expect(row(page, "黑胡椒汁")).toContainText("沒有菜在用");
 });
 
 test("分頁的醬料選單：在用的菜可以點進去；編輯通用版會反映到菜；新增版本不改菜的連結；沒有只屬於菜的操作", async ({ page }) => {
@@ -56,12 +57,13 @@ test("分頁的醬料選單：在用的菜可以點進去；編輯通用版會�
   await seedLink(roll.id, sauceId, "沾醬");
 
   await openLibrary(page);
-  await group(page, "沙拉醬").getByRole("button", { name: "和風醬" }).click();
+  await row(page, "和風醬").click();
   const used = drawer(page).getByRole("region", { name: "在用的菜" });
   await expect(used.getByRole("link", { name: "涼拌沙拉" })).toBeVisible();
   await expect(used.getByRole("link", { name: "生菜捲" })).toBeVisible();
   await expect(drawer(page).getByRole("button", { name: "換成其他醬料" })).toHaveCount(0);
-  await expect(drawer(page).getByRole("button", { name: "移除醬料" })).toHaveCount(0);
+  await expect(drawer(page).getByRole("button", { name: "從這道菜移除" })).toHaveCount(0);
+  await expect(drawer(page).getByRole("radiogroup", { name: "這道菜裡" })).toHaveCount(0);
 
   // 編輯通用版加入芝麻
   await drawer(page).getByRole("button", { name: "編輯「通用版」" }).click();
@@ -82,7 +84,7 @@ test("分頁的醬料選單：在用的菜可以點進去；編輯通用版會�
   await expect(drawer(page)).toBeHidden();
 
   // 點在用的菜進入它的頁面，看到更新後的內容
-  await group(page, "沙拉醬").getByRole("button", { name: "和風醬" }).click();
+  await row(page, "和風醬").click();
   await drawer(page).getByRole("region", { name: "在用的菜" }).getByRole("link", { name: "涼拌沙拉" }).click();
   await expect(page).toHaveURL(new RegExp(`/dishes/${salad.id}$`));
   await expect(page.getByRole("region", { name: "醬料內容" })).toContainText("醬油、芝麻");
@@ -95,8 +97,10 @@ test("分頁新增醬料（mock）：出現在還沒有菜在用並顯示通用�
   await drawer(page).getByLabel("醬料名稱").fill("黑胡椒汁");
   await drawer(page).getByRole("button", { name: "新增" }).click();
   await expect(page.getByText("已新增黑胡椒汁")).toBeVisible();
-  const card = group(page, "還沒有菜在用").getByRole("button", { name: "黑胡椒汁" });
-  await expect(card).toContainText("黑胡椒粒、洋蔥");
+  await expect(row(page, "黑胡椒汁")).toContainText("沒有菜在用");
+  await row(page, "黑胡椒汁").click();
+  await expect(drawer(page).getByLabel("版本內容")).toContainText("黑胡椒粒");
+  await page.keyboard.press("Escape");
 
   await page.getByRole("button", { name: "新增醬料" }).click();
   await drawer(page).getByLabel("醬料名稱").fill(" 黑胡椒汁 ");
@@ -119,12 +123,12 @@ test("菜裡的調料：建立後連上所有用到的菜且必要性照舊；�
 
   await openLibrary(page);
   const section = page.getByRole("region", { name: "菜裡的調料" });
-  await expect(section.getByRole("listitem").first()).toContainText("醬油");
-  await expect(section.getByRole("listitem").first()).toContainText("3 道菜");
-  await expect(section.getByRole("listitem")).toHaveCount(8);
-  await section.getByRole("button", { name: /顯示全部/ }).click();
+  const chips = section.getByRole("button", { name: /^(建立|全部連上)「/ });
+  await expect(chips.first()).toHaveAccessibleName("建立「醬油」（3 道菜）");
+  await expect(chips).toHaveCount(8);
+  await section.getByRole("button", { name: "全部 11" }).click();
   // 醬油、冰糖、八角、蔥、薑、五香粉、蒜、鹽、糖、莎莎醬（炒飯仍是文字）、白胡椒
-  await expect(section.getByRole("listitem")).toHaveCount(11);
+  await expect(chips).toHaveCount(11);
 
   // 建立醬油：三道菜都連上，必要性照舊
   await section.getByRole("button", { name: "建立「醬油」" }).click();
@@ -132,7 +136,7 @@ test("菜裡的調料：建立後連上所有用到的菜且必要性照舊；�
   const { data: soy } = await admin.from("sauces").select("id").eq("household_id", householdId).eq("name", "醬油").single();
   const { data: links } = await admin.from("dish_sauces").select("dish_id, required").eq("sauce_id", soy!.id);
   expect(new Map(links!.map((l) => [l.dish_id, l.required]))).toEqual(new Map([[pork.id, true], [tofu.id, true], [egg.id, false]]));
-  await expect(group(page, "醬油").getByRole("button", { name: "醬油" })).toBeVisible();
+  await expect(row(page, "醬油")).toBeVisible();
 
   // 已有莎莎醬：全部連上，不建立新的
   await section.getByRole("button", { name: "全部連上「莎莎醬」" }).click();

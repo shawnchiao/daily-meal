@@ -279,7 +279,7 @@ describe("醬料分頁的建立與複製", () => {
 });
 
 describe("listSauceLibrary", () => {
-  it("已刪除的菜不出現在任何類別；使用數為不重複的菜數", async () => {
+  it("每份醬料一列，已刪除的菜不計入類別與在用的菜；使用數為不重複的菜數", async () => {
     const { listSauceLibrary } = await import("@/lib/sauces/library");
     const { client: d } = await newUserClient();
     const hh = (await d.rpc("create_household", { household_name: "分頁測試" })).data as string;
@@ -292,12 +292,11 @@ describe("listSauceLibrary", () => {
     await d.from("dishes").update({ deleted_at: new Date().toISOString() }).eq("id", gone);
     await d.rpc("create_household_sauce", { p_household: hh, p_name: "黑胡椒汁", ...emptyLists });
 
-    const { groups, sauces } = await listSauceLibrary(d as never, hh);
-    expect(groups.map((g) => [g.category, g.sauces.map((s) => s.name)])).toEqual([
-      ["沙拉醬", ["和風醬"]],
-      ["沾醬", ["和風醬"]],
-      ["還沒有菜在用", ["黑胡椒汁"]],
-    ].sort((x, y) => (x[0] === "還沒有菜在用" ? 1 : y[0] === "還沒有菜在用" ? -1 : (x[0] as string).localeCompare(y[0] as string, "zh-Hant"))));
+    const { library, sauces } = await listSauceLibrary(d as never, hh);
+    expect(library.map((s) => [s.name, s.categories, s.dishes.map((x) => x.name)])).toEqual([
+      ["和風醬", ["沙拉醬", "沾醬"], ["涼拌沙拉", "涮涮鍋"]],
+      ["黑胡椒汁", [], []],
+    ]);
     expect(sauces.find((s) => s.id === wafu)!.usage).toBe(2);
   });
 });
