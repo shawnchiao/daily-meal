@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { MIN_PASSWORD_LENGTH } from "@/lib/auth/constants";
 import { changePassword } from "./actions";
 
 export function PasswordForm() {
@@ -27,9 +28,13 @@ export function PasswordForm() {
           name="password"
           type="password"
           autoComplete="new-password"
-          minLength={6}
+          aria-describedby="password-hint"
+          minLength={MIN_PASSWORD_LENGTH}
           required
         />
+        <p id="password-hint" className="text-xs text-muted-foreground">
+          至少 {MIN_PASSWORD_LENGTH} 個字元。修改密碼不會影響家庭成員或共用紀錄。
+        </p>
       </div>
       {state?.error && (
         <p role="alert" className="text-sm text-destructive">

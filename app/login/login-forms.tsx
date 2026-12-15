@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { DEFAULT_PASSWORD } from "@/lib/auth/constants";
+import { MIN_PASSWORD_LENGTH } from "@/lib/auth/constants";
 import { signIn, signUp } from "./actions";
 
 export function LoginForms() {
@@ -57,13 +57,14 @@ export function LoginForms() {
             <Input
               id="signup-password"
               name="password"
-              type="text"
+              type="password"
               autoComplete="new-password"
-              defaultValue={DEFAULT_PASSWORD}
-              minLength={6}
+              aria-describedby="signup-password-hint"
+              required
+              minLength={MIN_PASSWORD_LENGTH}
             />
-            <p className="text-xs text-muted-foreground">
-              預設密碼是 {DEFAULT_PASSWORD}，之後可以在設定頁修改。
+            <p id="signup-password-hint" className="text-xs text-muted-foreground">
+              請設定至少 {MIN_PASSWORD_LENGTH} 個字元的密碼。與家人共用菜單只需分享邀請碼。
             </p>
           </div>
           {signUpState?.error && (

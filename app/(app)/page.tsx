@@ -47,7 +47,7 @@ async function TodayLabel() {
 }
 
 async function TonightContent() {
-  const { supabase, householdId } = await getSession();
+  const { supabase, householdId, showPasswordReminder } = await getSession();
   const todayDate = today();
   const [dishes, todayMeal, pendingRating] = await Promise.all([
     listDishes(supabase, householdId),
@@ -74,6 +74,13 @@ async function TonightContent() {
 
   return (
     <>
+      {showPasswordReminder && (
+        <aside className="rounded-xl bg-muted px-4 py-3 text-sm">
+          還在使用舊版預設密碼嗎？請
+          <Link className="font-medium underline underline-offset-4" href="/settings#password">到設定修改密碼</Link>。
+          家人可以用邀請碼加入，不需要共用密碼。
+        </aside>
+      )}
       {pendingRating && <RatingPrompt meal={pendingRating} />}
       {dishes.length === 0 ? (
         <section className="space-y-4 rounded-2xl border border-dashed p-6 text-center">

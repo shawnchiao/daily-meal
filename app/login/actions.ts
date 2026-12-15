@@ -1,14 +1,14 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { DEFAULT_PASSWORD, type AuthState } from "@/lib/auth/constants";
+import { newPasswordError, type AuthState } from "@/lib/auth/constants";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 function readCredentials(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
-  const password = String(formData.get("password") ?? "");
-  return { email, password };
+  const password = formData.get("password");
+  return { email, password: typeof password === "string" ? password : "" };
 }
 
 export async function signIn(_prev: AuthState, formData: FormData): Promise<AuthState> {
@@ -22,14 +22,19 @@ export async function signIn(_prev: AuthState, formData: FormData): Promise<Auth
 }
 
 export async function signUp(_prev: AuthState, formData: FormData): Promise<AuthState> {
-  const { email, password: entered } = readCredentials(formData);
-  const password = entered || DEFAULT_PASSWORD;
+  const { email, password } = readCredentials(formData);
   if (!email) return { error: "請輸入 email" };
-  if (password.length < 6) return { error: "密碼至少需要 6 個字元" };
+  const validationError = newPasswordError(password);
+  if (validationError) return { error: validationError };
 
   // 用 service role 直接建立已驗證的帳號，不依賴 Supabase 的 email 驗證設定與寄信額度
   const admin = createAdminClient();
-  const { error } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+  const { error } = await admin.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    user_metadata: { password_chosen: true },
+  });
   if (error) {
     if (error.code === "email_exists" || error.code === "user_already_exists" || /already/i.test(error.message)) {
       return { error: "該 email 已註冊，請直接登入" };

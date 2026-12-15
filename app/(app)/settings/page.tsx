@@ -45,7 +45,7 @@ async function SettingsContent() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card id="password">
         <CardHeader>
           <CardTitle>修改密碼</CardTitle>
         </CardHeader>

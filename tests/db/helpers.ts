@@ -14,7 +14,7 @@ export const admin = createClient(url, serviceKey, {
 /** 建立一個測試使用者並回傳以其身份登入的 client */
 export async function newUserClient(): Promise<{ client: SupabaseClient; userId: string }> {
   const email = `test-${crypto.randomUUID()}@example.com`;
-  const password = "123456";
+  const password = crypto.randomUUID();
   const { data, error } = await admin.auth.admin.createUser({
     email,
     password,

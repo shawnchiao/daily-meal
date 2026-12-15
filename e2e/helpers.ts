@@ -14,18 +14,22 @@ export function uniqueEmail() {
   return `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`;
 }
 
-/** 以預設密碼註冊，停在建立／加入家庭頁 */
-export async function signUp(page: Page, email = uniqueEmail()) {
+// 僅供本機測試。每個 worker 使用獨立的測試密碼。
+const testPassword = crypto.randomUUID();
+
+/** 註冊後停在建立／加入家庭頁 */
+export async function signUp(page: Page, email = uniqueEmail(), password = testPassword) {
   await page.goto("/login");
   await page.getByRole("tab", { name: "註冊" }).click();
   const panel = page.getByRole("tabpanel", { name: "註冊" });
   await panel.getByLabel("Email").fill(email);
+  await panel.getByLabel("密碼").fill(password);
   await panel.getByRole("button", { name: "註冊" }).click();
   await expect(page).toHaveURL(/\/household$/, { timeout: 20_000 });
   return email;
 }
 
-export async function logIn(page: Page, email: string, password = "123456") {
+export async function logIn(page: Page, email: string, password = testPassword) {
   await page.goto("/login");
   const panel = page.getByRole("tabpanel", { name: "登入" });
   await panel.getByLabel("Email").fill(email);

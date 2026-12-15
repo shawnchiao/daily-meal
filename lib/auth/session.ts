@@ -25,5 +25,7 @@ export const getSession = cache(async () => {
     userId,
     email: (data.claims.email as string | undefined) ?? "",
     householdId: membership.household_id,
+    // 只用來顯示舊版帳號提醒，不作為權限或密碼強度的判斷。
+    showPasswordReminder: data.claims.user_metadata?.password_chosen !== true,
   };
 });
