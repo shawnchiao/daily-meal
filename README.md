@@ -1,70 +1,73 @@
-# 今晚吃什麼（daily-meal）
+# Daily Meal · 今晚吃什麼
 
-記錄家裡做過的菜、每天吃了什麼，並推薦今晚的晚餐組合。Next.js PWA + Supabase + OpenRouter。
+Daily Meal suggests dinner from dishes your household already cooks. It remembers what you liked and when you last ate it, and warns you when two dishes need the same wok.
 
-規格與設計見 `openspec/changes/daily-meal-mvp/`。
+[繁體中文](README.zh-TW.md) · [Walkthrough](#one-dinner-two-accounts) · [How it works](#how-it-works) · [Run locally](#run-locally) · [Tests](#tests)
 
-## 本機開發
+## One dinner, two accounts
 
-需求：Node.js 24、Docker（Supabase 本機環境用）。
+The app runs as a mobile-first PWA in Traditional Chinese. These screens come from a local build with a sample menu and two test accounts.
 
-```bash
-npm install
-npx supabase start          # 啟動本機 Supabase（第一次會下載映像檔）
-npx supabase db reset       # 套用 migrations
-cp .env.example .env.local  # 再填入下方的值
-npm run dev                 # http://localhost:3000
+| 1 · Start with familiar dishes | 2 · Spot a conflict |
+| --- | --- |
+| <img src="docs/screenshots/menu.jpg" width="280" alt="Household menu with favourite dishes, cooking methods and dates last eaten"> | <img src="docs/screenshots/tonight.jpg" width="280" alt="Three dishes plus rice, with a warning that the prawns and vegetables both need the wok"> |
+| Filter by cooking method or rating and check when each dish was last on the table. | Garlic prawns, vegetables and pumpkin soup fit the portion targets. The prawns and vegetables both need the wok. |
+
+| 3 · Swap one dish | 4 · Share the decision |
+| --- | --- |
+| <img src="docs/screenshots/swap.jpg" width="280" alt="Replacement choices include chicken wings and pepper tofu, with a second wok warning next to the tofu"> | <img src="docs/screenshots/shared.jpg" width="280" alt="The second account sees the saved dinner of rice, vegetables, chicken wings and pumpkin soup"> |
+| Air-fried wings free up the wok. The picker flags that the tofu would still need it. | A second household member sees the saved meal after joining with an invite code. |
+
+### Try it with someone else
+
+1. Sign up with your email and a password of at least eight characters. The app signs you in immediately without an email verification step.
+2. Choose **建立家庭** (create household). In **設定** (settings), copy the invite code. Each person has their own password.
+3. In another browser profile, sign up with a different email and choose **用邀請碼加入** ([join by code](docs/screenshots/join.jpg)). Each account belongs to one household.
+4. Add dishes via **新增**, choose a dish count under **今晚**, and tap **換** to swap a dish. Tap **就吃這組** to save dinner. Open **紀錄** on the second account to see the result.
+
+If you kept the original default password on an older account, change it in **設定**. This keeps your household membership and meal history intact.
+
+## How it works
+
+- **Suggestions** — A [TypeScript ranking algorithm](lib/suggest/suggest.ts) weights favourites and time since the last meal. It favours combinations that meet portion targets and can cook in parallel. [Equipment matching](lib/suggest/conflict.ts) tries alternative appliances before warning that two dishes must take turns.
+- **Dish entry** — AI can draft ingredients and cooking details from a name. A [second pass](lib/ai/classify-items.ts) distinguishes ingredients from seasonings. People can edit the draft, create sauce variations or enter dishes manually. Dinner selection works without a model call.
+- **Household sharing** — Next.js Server Actions use Supabase Auth. [Postgres row-level security and Storage policies](supabase/migrations/20261009000000_init.sql) separate each household’s data. The service role stays on the server for registration and background images.
+
+## Run locally
+
+Use Node.js 24 and Docker. Start from a fresh checkout.
+
+```sh
+npm ci
+npx supabase start
+cp .env.example .env.local
+npx supabase status
 ```
 
-`.env.local` 的 Supabase 值從 `npx supabase status` 取得：
+Copy the **local** API URL, publishable or anon key, and secret or service role key into the matching Supabase fields in `.env.local`. Keep the service role key private. Set `AI_MOCK=1` for sample AI responses without an OpenRouter account.
 
-| 變數 | 來源 |
-|---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | `API URL`（本機是 `http://127.0.0.1:54321`） |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `anon key`（或 `Publishable key`） |
-| `SUPABASE_SERVICE_ROLE_KEY` | `service_role key`（或 `Secret key`），只在伺服器端使用 |
-| `OPENROUTER_API_KEY` | https://openrouter.ai/keys ，只在伺服器端使用 |
-| `OPENROUTER_TEXT_MODEL` | AI 補齊欄位用的模型 |
-| `OPENROUTER_DECISION_MODEL` | 判斷補齊出來的每一項是食材還是調料的決策模型（Jev），AI 補齊必填 |
-| `OPENROUTER_IMAGE_MODEL` | 生成菜色圖片用的模型（必須支援圖片輸出） |
-| `AI_MOCK` | 設為 `1` 時不呼叫 OpenRouter，回傳假資料（測試用） |
-
-沒有 OpenRouter key 時可以設定 `AI_MOCK=1` 來開發。
-
-### 模型選擇
-
-目前預設 `google/gemini-3.5-flash-lite`（補齊欄位）、`typesafe/jev-1.13`（食材與調料分類）與 `google/gemini-3.1-flash-lite-image`（生圖）。2026-10 實測：補齊每道約 3 秒、不到 NT$0.01；生圖每張約 5 秒、約 NT$1.1、約 0.2 MB。`google/gemini-2.5-flash-image` 對「豚汁」等較少見的菜會只回文字、不出圖，所以沒有採用。2026-10-10 加入角色與份量後再測 9 道菜（涼拌沙拉、紅燒豆腐、滷肉飯、豚汁、白飯、牛肉麵、荷包蛋、番茄白菜蒸蝦滑、蛋花湯）：份量、可當主食、湯與快速補一道的判斷都合理，必備／可加大致正確；偶爾仍會把醬油、八角這類調味列為必備，需要使用者確認時刪掉。模型偶爾回傳無法解析的內容，程式會自動重試一次。
-
-2026-10-11 加入調料欄位，每一項依「種類（食材／調料）」與「必要性（必備／可加）」兩個維度分類。分工是：文字模型（`gemini-3.5-flash-lite`）列出所有項目並分成必備與可加（需要了解這道菜一般怎麼做），決策模型 Jev（`typesafe/jev-1.13`）對每一項判斷是食材、調料還是不列（`lib/ai/classify-items.ts`），Jev 失敗時重試一次、仍失敗則補齊失敗。試過的做法：只靠 prompt 讓文字模型分四類時，`gemini-2.5-flash-lite`、`gemini-3.5-flash-lite` 常把辣椒、蔥、薑放進食材，或把芹菜放進調料、同一樣東西在必備與可加各寫一次；`gemini-3.8-flash` 幾乎全對但每道要 6–7 秒、約 NT$0.11；只讓 Jev 判斷必要性時會把涼拌沙拉的生菜、豚汁的豬五花判成可加。現在的分工實測 15 道菜：麻油雞的麻油、涼拌沙拉的沙拉醬、豚汁的味噌是必備調料，蔥爆牛肉的蔥、蒜苗炒臘肉的蒜苗是食材，辣椒在調料，沒有水與一般食用油；莎莎醬炒飯 8 次都保留「莎莎醬」（prompt 要求醬料寫醬名、不拆成原料，之前約 1/5 會拆）；每道約 2.5 秒、約 NT$0.035。`openai/gpt-6-luna` 正確度相當、便宜約 3 倍，但生成要 5.7–6.3 秒，所以沒有採用。限制：偶爾仍會把同一樣東西的兩種寫法分別列在必備與可加（例如白胡椒粉、白胡椒）；Jev 只能分類文字模型列出的項目。
-
-醬料的「通用版」（`lib/ai/sauce.ts`）沿用同一套兩階段流程，只換成依醬料名稱列出項目的 prompt。2026-10-11 對黑胡椒汁、莎莎醬、和風醬各跑兩次：內容合理、不含份量，沒有水與一般食用油；醬料裡大多數東西都是用來調味，所以多半歸在調料（例如黑胡椒汁的洋蔥），莎莎醬的番茄、洋蔥則是食材；每份約 2.5 秒。
-
-### 整理既有菜的食材與調料
-
-用 AI 把每道菜的項目重新分配為必備／可加的食材與調料（與編輯頁「AI 重新判斷」相同的方式）。先預覽並存成計畫檔，確認後再照計畫檔寫入；預覽後被修改過的菜會略過。對正式環境執行時，再多讀 `.env.production.local`（後讀的檔案會覆蓋 Supabase 連線設定）：
-
-```bash
-npx tsx --env-file=.env.local scripts/reclassify-seasonings.mts plan.json           # 預覽，不寫入
-npx tsx --env-file=.env.local scripts/reclassify-seasonings.mts plan.json --apply   # 照 plan.json 寫入
-# 正式環境：--env-file=.env.local --env-file=.env.production.local
+```sh
+npm run dev
 ```
 
-要換模型時可以用下面的腳本比較（與 app 使用相同的 prompt）：
+Open [localhost:3000](http://localhost:3000). To try real AI features, configure the OpenRouter key and models in [.env.example](.env.example) via your local environment and disable the mock. Requests can incur charges.
 
-```bash
-npx tsx --env-file=.env.local scripts/compare-text-models.mts <模型> [模型...] [--dishes 菜名,菜名]
-npx tsx --env-file=.env.local scripts/compare-image-models.mts <輸出資料夾> "魚丸湯,豚汁" <模型> [模型...]
-```
+## Tests
 
-## 測試
+The database and browser suites create accounts and sample data. Point them at a local Supabase stack.
 
-```bash
-npm test               # Vitest 單元測試（推薦演算法、解析等）
-npm run test:db        # RLS 權限測試（需要本機 Supabase）
-npm run test:e2e       # Playwright 端對端測試（需要本機 Supabase，AI 自動使用假資料）
+```sh
+npm test
+npm run test:db
+npx playwright install chromium
+npm run test:e2e
 npm run typecheck
+npm run lint
+npm run build
 ```
 
-## 登入
+See the [feature specifications](openspec/specs/) and [model experiments and maintenance notes](docs/ai-notes.zh-TW.md) in Traditional Chinese.
 
-用 email 註冊，密碼預設為 `123456`，可以在「設定」頁修改。第一個人建立家庭後，把邀請碼給另一個人加入。
+### Sample photos
+
+The walkthrough uses [Unsplash](https://unsplash.com/license) photos by [Mehmet Keskin](https://unsplash.com/photos/a-bowl-of-rice-on-a-white-background-3zplOwmV6v0), [Roni Herdyanzah](https://unsplash.com/photos/bowl-of-chicken-2s0UGIxOZEU), [Kawê Rodrigues](https://unsplash.com/photos/a-plate-of-shrimp-ntbqO-cCjIo), [James Hardman](https://unsplash.com/photos/a-bowl-of-soup-with-pumpkins-and-pumpkin-seeds-R31F-f4clnE), [Yosuke Ota](https://unsplash.com/photos/a-fresh-salad-in-a-white-bowl-JHsj-aYZi0g), [Zoshua Colah](https://unsplash.com/photos/a-white-plate-topped-with-tofu-and-peppers-amKGY6Ba16s), [Vincent Y @USA](https://unsplash.com/photos/a-colorful-bowl-of-roasted-vegetables-and-greens-1TdDyl5n5go).
