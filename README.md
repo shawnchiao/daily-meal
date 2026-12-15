@@ -2,7 +2,7 @@
 
 Daily Meal suggests dinner from dishes your household already cooks. It remembers what you liked and when you last ate it, and warns you when two dishes need the same wok.
 
-[繁體中文](README.zh-TW.md) · [Walkthrough](#one-dinner-two-accounts) · [How it works](#how-it-works) · [Run locally](#run-locally) · [Tests](#tests)
+[繁體中文](README.zh-TW.md) · [View the case study](https://shawnchiao.netlify.app/daily-meal) · [Run locally](#run-locally) · [Host your own copy](#host-your-own-copy) · [Tests](#tests)
 
 ## One dinner, two accounts
 
@@ -20,6 +20,8 @@ The app runs as a mobile-first PWA in Traditional Chinese. These screens come fr
 
 ### Try it with someone else
 
+After [starting your local copy](#run-locally), try the following in two browser profiles.
+
 1. Sign up with your email and a password of at least eight characters. The app signs you in immediately without an email verification step.
 2. Choose **建立家庭** (create household). In **設定** (settings), copy the invite code. Each person has their own password.
 3. In another browser profile, sign up with a different email and choose **用邀請碼加入** ([join by code](docs/screenshots/join.jpg)). Each account belongs to one household.
@@ -35,22 +37,41 @@ If you kept the original default password on an older account, change it in **�
 
 ## Run locally
 
-Use Node.js 24 and Docker. Start from a fresh checkout.
+The repository includes the app, database migrations and sample screenshots. The local setup below uses Supabase on your computer for accounts, data and photos. You do not need access to the developer’s accounts, household or hosted project.
+
+Use **Node.js 24.14 or later** and a running Docker engine. Run these commands from a fresh checkout in a shell without exported app settings.
 
 ```sh
 npm ci
-npx supabase start
-cp .env.example .env.local
-npx supabase status
-```
-
-Copy the **local** API URL, publishable or anon key, and secret or service role key into the matching Supabase fields in `.env.local`. Keep the service role key private. Set `AI_MOCK=1` for sample AI responses without an OpenRouter account.
-
-```sh
+npm run setup:local
 npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000). To try real AI features, configure the OpenRouter key and models in [.env.example](.env.example) via your local environment and disable the mock. Requests can incur charges.
+Open [localhost:3000](http://localhost:3000), sign up with a test address, choose **建立家庭** and add a few dishes. The [setup script](scripts/setup-local.mjs) starts [local Supabase](https://supabase.com/docs/guides/local-development), uses the CLI’s loopback URL and keys, and creates a Git-ignored `.env.local` with `AI_MOCK=1`. AI responses are simulated and require no paid API key. The script leaves existing files untouched. Run `npx supabase stop` when finished and `npx supabase start` to resume.
+
+<details>
+<summary>Manual setup and optional AI features</summary>
+
+Run `npx supabase start`. If you have no local settings, copy [.env.example](.env.example) to `.env.local` and use `npx supabase status` to find the local values. Keep the CLI output private.
+
+| App variable | Value from your own project |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | API URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Publishable key or anon key |
+| `SUPABASE_SERVICE_ROLE_KEY` | Secret key or service role key, server only |
+
+To enable real AI requests, supply your own `OPENROUTER_API_KEY`, check the model names and set `AI_MOCK=0`. Calls can incur charges. The dinner picker works without AI.
+
+</details>
+
+## Host your own copy
+
+1. Create a **new Supabase project** and a separate hosting project. With the CLI installed by `npm ci`, run `npx supabase login` and `npx supabase link --project-ref YOUR_PROJECT_REF`. Verify the selected project before applying [migrations](supabase/migrations/).
+2. Preview with `npx supabase db push --linked --dry-run`, then run `npx supabase db push --linked` on the intended empty project. See the [migration guide](https://supabase.com/docs/guides/deployment/database-migrations).
+3. In your [hosting environment](https://vercel.com/docs/environment-variables), set the three Supabase variables above using that project's values. Start with `AI_MOCK=1`. Keep admin keys server-side and out of Git. Use an isolated project for previews and tests.
+4. Deploy, create your own household and invite its members. **The Supabase project determines which data you use.** Two websites connected to the same project share a backend. Accounts and invitations stay within that project.
+
+Sign-up currently creates an account without email verification. Anyone who can reach an unrestricted deployment can register. Before opening it to the public, review sign-up access, email verification, abuse controls and AI costs. Signed-in users change their own password in **設定**. For account recovery, configure [Supabase's password recovery flow](https://supabase.com/docs/guides/auth/passwords) for your own project. No administrator utility is required to run the app.
 
 ## Tests
 

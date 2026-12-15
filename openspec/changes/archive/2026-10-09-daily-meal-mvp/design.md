@@ -34,9 +34,9 @@ React 生態中與 Vercel 整合最好；Server Actions 與 Route Handlers 可�
 伺服器端與瀏覽器端都使用登入者的 session 建立 Supabase client，讓 RLS 自然生效。只有背景生圖寫入 Storage 時，在伺服器端使用 service role key，且寫入前 MUST 先以使用者 session 驗證該菜屬於該家庭。
 - 替代方案：全部用 service role 再自己檢查權限。權限漏洞的風險高，不採用。
 
-### 4. 登入：Supabase Auth 的 email + 密碼，預設密碼 `123456`
-資料不敏感、只有一兩位成員，所以採用最簡單的方式：註冊時只填 email，密碼欄預先填入 `123456`；註冊由伺服器以 service role 呼叫 `auth.admin.createUser({ email_confirm: true })` 建立已驗證的帳號，再以密碼登入，因此不依賴 Supabase 的 Confirm email 設定，也不會用到寄信額度；設定頁可以用 `updateUser({ password })` 修改密碼。整個流程都在 app 內完成，也就避開了 iOS PWA 開信件連結會跳到 Safari 的問題。
-- Supabase 的密碼最短長度維持預設的 6 碼，`123456` 符合要求；不開啟密碼強度與外洩密碼檢查。
+### 4. 登入與註冊（初版紀錄）
+初版註冊曾預填密碼，現已移除。新帳號須自行設定密碼，詳見[現行帳號規格](../../../specs/household-access/spec.md)。
+註冊時伺服器建立帳號並直接登入，使用者可在設定頁修改密碼。這個流程不依賴驗證信。
 - 替代方案：magic link 或 email OTP。需要收信，在 PWA 中體驗較差，使用者已明確不需要。
 
 ### 5. 資料模型（Postgres）
@@ -113,7 +113,7 @@ meal_dishes       (meal_id, dish_id, dish_name_snapshot, note null)
 - [AI 補齊的食材或營養不準] → 介面標示為建議值和估計值，儲存前一定經過使用者確認。
 - [OpenRouter 上的模型下架或價格變動] → 模型名稱放在環境變數，可隨時更換，不需要改程式。
 - [`after()` 背景生圖被中斷或逾時，圖片卡在 pending] → 超過 5 分鐘仍是 pending 時，介面視為失敗並提供重試；`image_status` 讓狀態可以被觀察。
-- [預設密碼 `123456` 很弱，知道成員 email 的人就能登入] → 使用者已接受此風險（資料不敏感）；設定頁隨時可改密碼。陌生人自行註冊只會得到自己的空家庭，RLS 保證看不到別人的資料。
+- 共用初始密碼可能造成帳號遭冒用。現行版本取消預填值，並提醒仍沿用舊密碼的使用者更換。
 - [菜太少時推薦沒有意義] → 首頁引導大量匯入；菜少時放寬「3 天內吃過」的排除條件（某分類沒有候選菜時忽略此條件）。
 - [一人一家庭的限制] → MVP 可以接受；資料表已用 `household_members` 關聯，之後要放寬不需要大改。
 

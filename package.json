@@ -3,13 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "setup:local": "node scripts/setup-local.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "test:db": "vitest run --config vitest.db.config.mts",
     "db:types": "supabase gen types typescript --local > lib/supabase/database.types.ts",
     "icons": "node scripts/generate-icons.mjs"
